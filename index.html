@@ -1,0 +1,2623 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pixi.js/5.3.12/pixi.min.js"></script>
+<script src="https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display/dist/cubism4.min.js"></script>
+<script src="https://cdn.quilljs.com/1.3.6/quill.min.js"></script>
+
+<script>
+  function toggleFilterDropdown(e) {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    const list = document.getElementById('filterDropdownList');
+    if (list) { list.classList.toggle('show'); }
+  }
+
+document.addEventListener('click', function(event) {
+    const filterList = document.getElementById('filterDropdownList');
+    const filterBtn = document.getElementById('filterDropdownBtn');
+    if (filterList && filterList.classList.contains('show')) {
+        if (!filterList.contains(event.target) && (!filterBtn || !filterBtn.contains(event.target))) {
+            filterList.classList.remove('show');
+        }
+    }
+});
+
+  const savedSettings = JSON.parse(localStorage.getItem('zonekunThemeSettings'));
+  if (savedSettings) {
+    document.documentElement.style.setProperty('--bg-color-1', savedSettings.bg1);
+    document.documentElement.style.setProperty('--bg-color-2', savedSettings.bg2);
+    document.documentElement.style.setProperty('--text-color', savedSettings.text);
+    document.documentElement.style.setProperty('--accent-color', savedSettings.accent);
+    if(savedSettings.watermarkText) {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 40"><text x="100" y="25" font-size="20" fill="rgba(255,255,255,0.8)" text-anchor="middle" font-family="sans-serif" font-weight="bold" letter-spacing="3">${savedSettings.watermarkText}</text></svg>`;
+        document.documentElement.style.setProperty('--watermark-url', `url('data:image/svg+xml;utf8,${encodeURIComponent(svg)}')`);
+    }
+  }
+  // --- ส่วนที่เพิ่มใหม่สำหรับ Live2D ---
+// --- ส่วนที่แก้ไขให้ถูกต้อง (Live2D & Navigation) ---
+  // --- ส่วนที่แก้ไขให้ถูกต้อง (Live2D & Navigation) ---
+// --- ส่วนที่แก้ไขให้ถูกต้อง (Live2D & Navigation) ---
+let currentLive2DApp = null;
+
+async function loadLive2DModel(modelUrl) {
+    try {
+        if (!PIXI.live2d) { finishLoadingScreen(); return; }
+        PIXI.live2d.config.crossOrigin = true;
+
+        // ล้างตัวเก่าทิ้งก่อนเพื่อประหยัด RAM
+        if (currentLive2DApp) {
+            currentLive2DApp.destroy(true, { children: true, texture: true, baseTexture: true });
+            currentLive2DApp = null;
+        }
+
+        const canvas = document.getElementById('live2d-canvas');
+        if (!canvas) return;
+
+        currentLive2DApp = new PIXI.Application({
+            view: canvas,
+            autoStart: true,
+            transparent: true,
+            backgroundAlpha: 0,
+            width: 800,
+            height: 600 // ปรับความสูงให้พอดี
+        });
+
+        const model = await PIXI.live2d.Live2DModel.from(modelUrl);
+        currentLive2DApp.stage.addChild(model);
+        
+        // ตั้งค่าน้องแมวให้อยู่ตรงกลางสมูทๆ
+        model.scale.set(0.2); 
+        model.anchor.set(0.5, 0.5);
+        model.x = 400; 
+        model.y = 300; 
+        model.interactive = true;
+        
+        currentLive2DApp.stage.on('pointermove', (e) => {
+            model.focus(e.data.global.x, e.data.global.y);
+        });
+
+        finishLoadingScreen();
+    } catch (e) {
+        console.error("L2D Error:", e);
+        finishLoadingScreen();
+    }
+}
+
+// 🌟 ฟังก์ชันปิดหน้าต่าง (กากบาท) และหยุดน้องแมว
+function closeViewModalCustom() {
+    document.getElementById('viewModal').style.display = 'none';
+    if (currentLive2DApp) {
+        currentLive2DApp.destroy(true, { children: true, texture: true, baseTexture: true });
+        currentLive2DApp = null;
+    }
+}
+</script>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Price Commission System - Template</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&family=Mitr:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+<style>
+  /* 🌟 คุมขนาดหน้าต่าง Live2D ไม่ให้ทับส่วนอื่น 🌟 */
+
+#live2d-canvas {
+    max-width: 100%;
+    height: auto !important;
+}
+body { 
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+:root {
+  --bg-color-1: #f8f9fa;      
+  --bg-color-2: #ffffff;      
+  --text-color: #111111;      
+  --accent-color: #555555;    
+  --btn-bg: #111111;          
+  --btn-text: #ffffff;
+  --watermark-url: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 40"><text x="100" y="25" font-size="20" fill="rgba(255,255,255,0.8)" text-anchor="middle" font-family="sans-serif" font-weight="bold" letter-spacing="3">© COPYRIGHT</text></svg>');
+}
+
+* { font-family: 'Poppins', 'Mitr', sans-serif; box-sizing: border-box; transition: color 0.4s ease, background-color 0.4s ease; }
+body { margin: 0; background: var(--bg-color-1); color: var(--text-color); overflow-x: hidden; position: relative; }
+
+.sticker-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; overflow: visible; }
+.diary-sticker { position: absolute; opacity: 0.9; filter: drop-shadow(2px 4px 6px rgba(0,0,0,0.1)); pointer-events: auto; user-select: none; z-index: 11; cursor: grab;}
+body:not(.admin-mode) .diary-sticker { pointer-events: none; cursor: default; }
+.diary-sticker:active { cursor: grabbing; }
+
+body.watermark-on .album-card::after, 
+body.watermark-on .comm-slider-box::after, 
+body.watermark-on .media-wrapper::after,
+body.watermark-on .lightbox-wrapper::after {
+  content: ""; background-image: var(--watermark-url); background-position: center; background-repeat: no-repeat; background-size: 50%; opacity: 0.15; position: absolute; top:0; left:0; width:100%; height:100%; pointer-events: none; z-index: 15;
+}
+
+.loading-screen {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: #111111; z-index: 99999; display: flex;
+  justify-content: center; align-items: center;
+  transition: opacity 0.5s ease, visibility 0.5s;
+}
+.loading-content { text-align: center; color: #ffffff; width: 80%; max-width: 300px; }
+.loading-text { font-size: 18px; font-weight: 500; letter-spacing: 2px; margin-bottom: 15px; font-family: 'Poppins', sans-serif;}
+.loading-bar-container { width: 100%; height: 4px; background: rgba(255,255,255,0.2); border-radius: 2px; overflow: hidden; }
+.loading-bar { width: 0%; height: 100%; background: #ffffff; transition: width 0.1s linear; }
+
+.bg-layer {
+  position: absolute; top: 0; left: 0; width: 100%; height: 280px; 
+  z-index: 0; overflow: hidden; pointer-events: none;
+}
+.bg-video { width: 100%; height: 100%; object-fit: cover; opacity: 0.6; filter: grayscale(50%); display: none;}
+.bg-image {
+  position: absolute; inset: 0;
+  /* ภาพพื้นหลังเริ่มต้น (เปลี่ยน URL ตรงนี้ได้) */
+  background: url('https://via.placeholder.com/1920x400?text=Your+Background+Image') center/cover no-repeat;
+  opacity: 1; transition: opacity 1s ease-in-out; filter: grayscale(50%);
+}
+.bg-layer::after { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,0.3); }
+
+.top-nav {
+  position: fixed; top: 20px; left: 20px; right: 20px;
+  display: flex; justify-content: space-between; align-items: center;
+  z-index: 999; pointer-events: none;
+}
+.top-nav > * { pointer-events: auto; }
+
+.btn-icon {
+  background: rgba(20, 20, 20, 0.8); color: #fff; backdrop-filter: blur(5px);
+  padding: 12px 20px; border-radius: 30px; text-decoration: none;
+  font-weight: 500; font-size: 13px; border: none; cursor: pointer;
+  display: flex; align-items: center; gap: 8px;
+  box-shadow: 0 8px 15px rgba(0,0,0,0.1); transition: 0.3s;
+}
+.btn-icon:hover { background: var(--text-color); transform: translateY(-2px); box-shadow: 0 10px 20px rgba(0,0,0,0.3); }
+
+.admin-panel { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; align-items: center;}
+.admin-tools { display: none; gap: 10px; }
+.btn-secondary { background: rgba(255, 255, 255, 0.85); color: var(--text-color); border: 1px solid rgba(255,255,255,0.5); }
+.btn-secondary:hover { background: var(--accent-color); color: #fff; border-color: var(--accent-color); }
+
+.noti-bell-btn { position: relative; background: #fff; color: var(--text-color); font-size: 16px; width: 45px; height: 45px; border-radius: 50%; display: flex; justify-content: center; align-items: center; cursor: pointer; box-shadow: 0 5px 15px rgba(0,0,0,0.1); border: 1px solid rgba(0,0,0,0.05); transition: 0.3s; }
+.noti-bell-btn:hover { transform: scale(1.1); }
+.noti-badge { position: absolute; top: -5px; right: -5px; background: crimson; color: white; font-size: 10px; font-weight: bold; width: 20px; height: 20px; border-radius: 50%; display: flex; justify-content: center; align-items: center; border: 2px solid #fff; opacity: 0; transition: 0.3s; }
+.noti-badge.show { opacity: 1; }
+
+.add {
+  position: fixed; bottom: 25px; right: 25px; width: 65px; height: 65px;
+  border-radius: 50%; border: none; background: var(--btn-bg); color: var(--btn-text); font-size: 24px;
+  cursor: pointer; z-index: 999; box-shadow: 0 6px 15px rgba(0,0,0,0.3); display: none; align-items: center; justify-content: center;
+  transition: 0.3s;
+}
+.add:hover { transform: scale(1.05) translateY(-3px); background: var(--accent-color); }
+
+header { position: relative; z-index: 2; text-align: center; padding: 100px 20px 20px; }
+header h1 { font-size: 2.5rem; letter-spacing: 2px; margin: 0; font-weight: 800; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,0.5);}
+
+.login-overlay {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(5px);
+  display: flex; justify-content: center; align-items: center;
+  z-index: 2000; opacity: 0; pointer-events: none; transition: 0.3s ease;
+}
+.login-overlay.active { opacity: 1; pointer-events: auto; }
+.login-box {
+  background: var(--bg-color-2); padding: 35px 25px; border-radius: 24px; width: 320px;
+  text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.15);
+  transform: translateY(-20px); transition: 0.3s ease; color: var(--text-color);
+}
+.login-overlay.active .login-box { transform: translateY(0); }
+.login-box h3 { margin-top: 0; margin-bottom: 25px; font-size: 18px; font-weight: 600; color: var(--text-color); }
+.login-box input { 
+  width: 100%; padding: 12px; margin-bottom: 15px; border: 1px solid var(--border-light, #ddd); 
+  border-radius: 12px; background: var(--bg-color-1); color: var(--text-color); outline: none; transition: border 0.3s; font-family: 'Poppins', 'Mitr', sans-serif;
+}
+.login-box input:focus { border-color: var(--text-color); background: var(--bg-color-2);}
+.login-action-btn { 
+  width: 100%; padding: 12px; border: none; border-radius: 12px; cursor: pointer; 
+  font-weight: 600; margin-bottom: 10px; transition: 0.3s; font-family: 'Poppins', 'Mitr', sans-serif;
+}
+.btn-submit { background: var(--btn-bg); color: var(--btn-text); }
+.btn-submit:hover { opacity: 0.8; }
+.btn-cancel { background: var(--bg-color-1); color: var(--accent-color); }
+.btn-cancel:hover { background: #e0e0e0; color: var(--text-color); }
+
+.toast-container {
+  position: fixed; top: -100px; left: 50%; transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(20px);
+  color: var(--text-color); padding: 14px 28px; border-radius: 50px;
+  box-shadow: 0 15px 35px rgba(0,0,0,0.12); border: 1px solid rgba(255,255,255,0.8);
+  font-size: 14px; font-weight: 500; z-index: 9999;
+  display: flex; align-items: center; gap: 12px; letter-spacing: 0.5px;
+  transition: top 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  pointer-events: none;
+}
+.toast-container.show { top: 40px; }
+.toast-icon { display: flex; align-items: center; justify-content: center; font-size: 18px; }
+.toast-icon.success { color: #111; } 
+.toast-icon.error { color: #d63031; }
+
+.filter-container { position: relative; z-index: 20; display: flex; justify-content: center; margin-bottom: 30px; gap: 10px; flex-wrap: wrap; padding: 0 20px; }
+.tab-btn { background: rgba(255,255,255,0.6); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.5); padding: 12px 25px; border-radius: 30px; cursor: pointer; font-weight: 600; color: var(--accent-color); transition: 0.3s; box-shadow: 0 4px 10px rgba(0,0,0,0.02); display: flex; align-items: center; gap: 8px;}
+.tab-btn:hover { background: rgba(255,255,255,0.9); transform: translateY(-2px); }
+.tab-btn.active { background: var(--text-color); color: #fff; box-shadow: 0 8px 15px rgba(0,0,0,0.15); border-color: var(--text-color);}
+
+.custom-dropdown { position: relative; display: inline-flex; flex-direction: column; align-items: center; z-index: 100; }
+.dropdown-list {
+    display: none; position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%);
+    background: rgba(255,255,255,0.95); backdrop-filter: blur(15px); border-radius: 20px;
+    box-shadow: 0 15px 35px rgba(0,0,0,0.15); padding: 10px; border: 1px solid rgba(255,255,255,0.8);
+    flex-direction: column; gap: 5px; min-width: 250px; opacity: 0; transition: opacity 0.3s ease;
+    z-index: 999; 
+}
+.dropdown-list.show { display: flex; opacity: 1; animation: fadeIn 0.3s; }
+@keyframes fadeIn { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.dropdown-list .tab-btn { width: 100%; justify-content: flex-start; border: none; box-shadow: none; background: transparent; padding: 10px 20px; margin: 0;}
+.dropdown-list .tab-btn:hover { background: rgba(0,0,0,0.05); transform: none; }
+.dropdown-list .tab-btn.active { background: var(--text-color); color: #fff; border-radius: 15px;}
+
+.comm-container { position: relative; z-index: 2; max-width: 1000px; margin: 0 auto; padding: 20px; margin-top: 50px; transition: 0.3s; }
+.comm-container.album-mode { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+.comm-container.feed-mode { display: flex; flex-direction: column; gap: 40px; }
+
+.btn-load-more { background: transparent; color: var(--text-color); border: 2px solid var(--text-color); padding: 12px 40px; border-radius: 30px; font-size: 15px; font-weight: bold; cursor: pointer; transition: 0.3s; display: block; margin: 20px auto 0; width: fit-content; }
+.btn-load-more:hover { background: var(--text-color); color: #fff; }
+
+.album-card { background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(15px); border-radius: 20px; overflow: hidden; position: relative; box-shadow: 0 10px 25px rgba(0,0,0,0.05); border: 1px solid rgba(255,255,255,0.6); cursor: pointer; transition: transform 0.3s, box-shadow 0.3s; }
+.album-card:hover { transform: translateY(-8px); box-shadow: 0 20px 40px rgba(0,0,0,0.15); }
+.album-cover { width: 100%; height: 220px; background: #ddd; position: relative; }
+.album-cover img, .album-cover video { width: 100%; height: 100%; object-fit: cover; }
+.album-overlay { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.6), transparent); display: flex; align-items: flex-end; padding: 20px; }
+.album-title { color: #fff; font-size: 20px; font-weight: 700; text-shadow: 0 2px 5px rgba(0,0,0,0.5); display: flex; align-items: center; gap: 10px;}
+.album-count { 
+    display: none !important; /* 👈 เติมคำสั่งนี้ลงไปค่ะ */
+    position: absolute; 
+    top: 15px; 
+    right: 15px; 
+    background: rgba(255,255,255,0.9); 
+    color: var(--text-color); 
+    font-weight: 600; 
+    font-size: 12px; 
+    padding: 5px 12px; 
+    border-radius: 20px; 
+}
+.admin-album-actions { position: absolute; top: 15px; left: 15px; display: flex; gap: 8px; z-index: 10; }
+.admin-album-actions button { background: rgba(255,255,255,0.9); color: var(--text-color); border: none; width: 35px; height: 35px; border-radius: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: 0.3s; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+.admin-album-actions button:hover { background: var(--text-color); color: #fff; transform: translateY(-2px); }
+
+.comm-item { display: flex; flex-direction: column; gap: 15px; position: relative; }
+.comm-slider-box { 
+    background: transparent; 
+    position: relative; 
+    width: 100%; 
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center; /* จัดกลุ่มรูปให้อยู่กลาง */
+    gap: 12px;
+    padding: 10px;
+}
+
+.slide-track { 
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    width: 100%;
+    transform: none !important; /* บล็อกไม่ให้จาวาสคริปต์มาสั่งเลื่อนรูป */
+    transition: none !important;
+}
+
+.slide-track img, .slide-track video { 
+    flex: 0 1 auto; /* ให้รูปคงขนาดตามสัดส่วนจริง */
+    width: auto;
+    max-width: calc(50% - 12px); /* ให้เรียงกันได้สูงสุด 2 รูปต่อแถว (ปรับเป็น 33% ถ้าอยากได้ 3 รูป) */
+    height: auto;
+    max-height: 500px; /* จำกัดความสูงไม่ให้ยาวเฟื้อยเกินไป */
+    border-radius: 20px; 
+    box-shadow: 0 8px 20px rgba(0,0,0,0.1); 
+    object-fit: contain;
+}
+
+/* ซ่อนปุ่มที่ไม่จำเป็น */
+.slide-nav, .btn-autoplay, .status-dot { display: none !important; }
+/* ซ่อนปุ่มลูกศรสไลเดอร์และปุ่มเพลย์ เพราะเราโชว์ทุกรูปเรียงกันแล้ว */
+.slide-nav, .btn-autoplay, .status-dot { display: none !important; }
+.slide-nav { position: absolute; top: 50%; width: 100%; display: flex; justify-content: space-between; transform: translateY(-50%); padding: 0 20px; box-sizing: border-box; pointer-events: none; }
+.slide-nav button { background: rgba(255,255,255,0.2); border: none; color: white; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; pointer-events: auto; backdrop-filter: blur(5px); transition: 0.3s; }
+.slide-nav button:hover { background: rgba(255,255,255,0.5); }
+.status-dot { position: absolute; bottom: 20px; left: 20px; width: 25px; height: 25px; border-radius: 50%; box-shadow: 0 0 10px rgba(0,0,0,0.5); }
+.status-dot.open { background: #b5e670; }
+.status-dot.close { background: #ff4d4d; }
+.btn-autoplay { position: absolute; top: 20px; left: 20px; background: rgba(0,0,0,0.6); color: white; border: none; width: 40px; height: 40px; border-radius: 50%; font-size: 16px; cursor: pointer; z-index: 10; backdrop-filter: blur(5px); transition: 0.2s; }
+.btn-autoplay:hover { background: rgba(0,0,0,0.9); transform: scale(1.1); }
+
+.comm-info-box { background: rgba(255,255,255,0.9); border-radius: 30px; padding: 25px 40px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 5px 15px rgba(0,0,0,0.05); flex-wrap: wrap; gap: 20px; border: 1px solid rgba(0,0,0,0.05);}
+.comm-text { flex: 1; min-width: 250px; }
+.comm-text h2 { margin: 0; font-size: 1.8rem; font-weight: 800; letter-spacing: 1px; color: var(--text-color);}
+.comm-text h3 { margin: 5px 0 10px; font-size: 1.2rem; font-weight: 600; color: var(--accent-color);}
+.comm-actions { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; min-width: 200px; }
+.comm-actions span { font-weight: bold; margin-bottom: 5px; text-align: center; width: 100%; font-size:13px; color:#666;}
+.btn-black { background: var(--btn-bg); color: var(--btn-text); border: none; padding: 12px 30px; border-radius: 30px; font-size: 1rem; font-weight: bold; cursor: pointer; width: 100%; transition: 0.2s; box-shadow: 0 5px 10px rgba(0,0,0,0.1);}
+.btn-black:hover { background: var(--accent-color); transform: scale(1.02); }
+.btn-outline { background: transparent; color: var(--text-color); border: 2px solid var(--text-color); padding: 10px 30px; border-radius: 30px; font-size: 0.95rem; font-weight: bold; cursor: pointer; width: 100%; transition: 0.2s; display: flex; align-items: center; justify-content: center; gap: 8px;}
+.btn-outline:hover { background: rgba(0,0,0,0.05); }
+
+.admin-card-actions { position: absolute; top: -15px; right: 20px; display: flex; gap: 10px; z-index: 10; }
+.admin-card-actions button { background: #fff; color: var(--text-color); border: 1px solid #ccc; width: 35px; height: 35px; border-radius: 50%; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.1); transition: 0.2s;}
+.admin-card-actions button:hover { background: var(--text-color); color: #fff; transform: translateY(-2px);}
+
+.est-card { background: var(--bg-color-1); border: 1px solid var(--border-light, #ddd); padding: 15px; border-radius: 15px; margin-bottom: 15px; position: relative;}
+.est-card h4 { margin: 0 0 5px; color: var(--text-color); }
+.est-card p { margin: 0 0 10px; font-size: 13px; color: var(--accent-color); }
+.est-card .est-info { background: #fff; padding: 10px; border-radius: 8px; font-size: 13px; white-space: pre-wrap; border: 1px dashed #ccc; margin-bottom: 10px;}
+
+/* ================= 🌟 INPUT DESIGN UPGRADE 🌟 ================= */
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(8px); display: none; justify-content: center; align-items: center; z-index: 2000; padding: 20px;}
+.box { background: var(--bg-color-2); padding: 30px; border-radius: 25px; width: 100%; max-width: 650px; box-shadow: 0 20px 50px rgba(0,0,0,0.3); max-height: 85vh; overflow-y: auto; position: relative; }
+.box-close { position: absolute; top: 20px; right: 20px; background: var(--bg-color-1); border: none; width: 35px; height: 35px; border-radius: 50%; cursor: pointer; color: var(--text-color); transition: 0.3s; z-index: 10; }
+.box-close:hover { color: #fff; background: var(--text-color); transform: rotate(90deg); }
+
+/* อัปเกรดความสวยงามของช่อง Input */
+.box input[type="text"], .box input[type="number"], .box textarea, .box select { 
+    width: 100%; padding: 12px 16px; margin: 8px 0 18px 0; 
+    border: 2px solid var(--border-light, #eee); border-radius: 12px; 
+    box-sizing: border-box; font-family: inherit; resize: vertical; 
+    background: var(--bg-color-1); color: var(--text-color); outline: none;
+    transition: all 0.3s ease; font-size: 14px;
+}
+.box input[type="file"] { background: var(--bg-color-1); padding: 8px 12px; cursor: pointer; width: 100%; margin-bottom: 15px; border-radius: 12px; border: 2px solid var(--border-light, #eee);}
+.box input:focus, .box textarea:focus, .box select:focus { 
+    border-color: var(--text-color); background: var(--bg-color-2);
+    box-shadow: 0 0 0 4px rgba(17,17,17,0.05);
+}
+.box label { font-weight: 600; font-size: 14px; color: var(--text-color); display: block; margin-top: 10px; }
+
+/* ปรับแต่งดีไซน์ Quill Editor */
+.ql-toolbar.ql-snow { border-radius: 12px 12px 0 0; border: 2px solid var(--border-light, #eee); border-bottom: none; background: var(--bg-color-2); font-family: 'Poppins', 'Mitr', sans-serif;}
+.ql-container.ql-snow { border-radius: 0 0 12px 12px; border: 2px solid var(--border-light, #eee); background: var(--bg-color-1); font-size: 14px; font-family: 'Poppins', 'Mitr', sans-serif;}
+.ql-editor.ql-blank::before { color: #aaa; font-style: normal; }
+
+.box button.primary-btn { width: 100%; background: var(--btn-bg); color: var(--btn-text); border: none; padding: 12px; border-radius: 12px; font-weight: bold; cursor: pointer; margin-top: 10px; transition: 0.2s; display: flex; align-items: center; justify-content: center; gap: 8px;}
+.box button.primary-btn:hover:not(:disabled) { background: var(--accent-color); transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.15);}
+.box button.primary-btn:disabled { opacity: 0.7; cursor: not-allowed; }
+hr { border: none; border-top: 2px solid var(--border-light, #eee); margin: 25px 0; }
+
+.detail-header { display: flex; justify-content: space-between; align-items: flex-start; }
+.detail-status { padding: 5px 15px; border-radius: 20px; color: white; font-weight: bold; font-size: 0.9rem; }
+.detail-status.open { background: #b5e670; color: #000; }
+.detail-status.close { background: #ff4d4d; }
+
+.price-section { background: var(--bg-color-1); border-radius: 15px; padding: 15px 20px; margin-bottom: 15px; border-left: 5px solid var(--text-color); color: var(--text-color);}
+.price-section h4 { display: inline-flex; align-items: center; gap: 8px; background: var(--text-color); color: var(--bg-color-2); padding: 6px 16px; border-radius: 20px; font-size: 0.9rem; margin: 0 0 12px 0; font-weight: 600; }
+.btn-terms { display: inline-block; width: 100%; background: var(--bg-color-2); color: var(--text-color); text-align: center; padding: 12px; border-radius: 12px; text-decoration: none; font-weight: bold; margin-top: 5px; margin-bottom: 15px; border: 2px solid var(--text-color); box-sizing: border-box; transition: 0.2s; }
+.btn-terms:hover { background: var(--text-color); color: var(--bg-color-2); }
+
+.file-preview-container { display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px; }
+.file-preview-item { display: flex; justify-content: space-between; align-items: center; background: var(--bg-color-1); border: 1px solid #ddd; padding: 8px 12px; border-radius: 8px; font-size: 13px; color: var(--text-color);}
+.file-preview-item button { margin-left: 5px; border-radius: 5px; padding: 4px 8px; font-size: 12px; border: none; cursor: pointer; transition: 0.2s; }
+.btn-updown { background: #bbb; color: white; } .btn-updown:hover { background: var(--text-color); }
+.btn-crop-small { background: var(--text-color); color: var(--bg-color-2); } .btn-crop-small:hover { background: var(--accent-color); }
+.btn-del-small { background: #ff4d4d; color: white; } .btn-del-small:hover { background: #ff1a1a; }
+
+.example-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-top: 15px; }
+.example-gallery img, .example-gallery video { width: 100%; height: 100%; object-fit: cover; cursor: pointer; transition: 0.2s; }
+.media-wrapper { position: relative; display: inline-block; width: 100%; height: 140px; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.15);}
+.media-wrapper:hover img, .media-wrapper:hover video { transform: scale(1.03); filter: brightness(0.8); }
+.play-icon-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,0.8); font-size: 2rem; pointer-events: none; }
+
+.lightbox-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 3500; display: none; justify-content: center; align-items: center; flex-direction: column; backdrop-filter: blur(5px); }
+.lightbox-wrapper { position: relative; display: inline-block; }
+.lightbox-content { max-width: 90vw; max-height: 85vh; object-fit: contain; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); display: block; }
+.lightbox-close { position: absolute; top: 20px; right: 30px; font-size: 45px; color: white; cursor: pointer; background: none; border: none; text-shadow: 0 2px 10px rgba(0,0,0,0.5); transition: 0.2s; z-index: 3510; }
+.lightbox-close:hover { color: #ff4d4d; transform: scale(1.1); }
+
+@media(max-width: 768px) { 
+  .comm-slider-box { aspect-ratio: 16/9; }
+  .comm-info-box { flex-direction: column; padding: 20px; align-items: flex-start; }
+  .comm-actions { width: 100%; align-items: stretch; }
+  .btn-black { width: 100%; text-align: center; }
+  .admin-panel { flex-wrap: wrap; justify-content: flex-end; }
+  .box { padding: 20px; width: 95%; }
+  
+  #cropperModal .box { padding: 20px; }
+  #cropperModal .box > div { flex-direction: column; }
+  #cropperModal .box > div > div:first-child { width: 100%; height: 300px; }
+  #cropperModal .box > div > div:last-child { width: 100%; flex-direction: row; flex-wrap: wrap; }
+}
+
+/* จัดทรงวิดีโอ YouTube ให้เต็มกรอบสวยงาม */
+.ql-video { width: 100%; height: 350px; border-radius: 15px; border: none; margin-top: 10px; }
+/* ตกแต่งปุ่มหน้าติดต่อสไตล์ Linktree */
+.linktree-btn {
+    display: flex; align-items: center; justify-content: center;
+    background: var(--bg-color-1); border: 2px solid var(--border-light, #ddd);
+    color: var(--text-color); text-decoration: none; padding: 14px 20px;
+    border-radius: 30px; font-weight: 600; font-size: 15px; transition: 0.3s;
+    position: relative; width: 100%; box-sizing: border-box;
+}
+.linktree-btn i { position: absolute; left: 20px; font-size: 20px; }
+.linktree-btn img.custom-icon { position: absolute; left: 20px; width: 20px; height: 20px; }
+.linktree-btn:hover {
+    border-color: var(--text-color); background: var(--text-color); color: var(--bg-color-2); transform: translateY(-3px); box-shadow: 0 8px 15px rgba(0,0,0,0.1);
+}
+/* ปุ่มแก้ไขสำหรับแอดมินในหน้า Contact */
+.admin-edit-btn {
+    background: var(--text-color); color: #fff; border: none;
+    width: 32px; height: 32px; border-radius: 50%; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.2); transition: 0.2s; z-index: 5;
+}
+.admin-edit-btn:hover { transform: scale(1.1); background: var(--accent-color); }
+
+/* สไตล์ปุ่มลิงก์ที่มีปุ่มแก้ไขประกบข้าง */
+.link-row { position: relative; width: 100%; }
+.link-admin-tools {
+    position: absolute; right: -45px; top: 50%; transform: translateY(-50%);
+    display: flex; flex-direction: column; gap: 5px;
+}
+@media (max-width: 500px) { .link-admin-tools { right: 5px; flex-direction: row; top: -15px; } }
+
+</style>
+</head>
+<body>
+
+  <audio id="pageAudioPlayer" loop style="display: none;"></audio>
+
+  <div id="loading-screen" class="loading-screen">
+    <div class="loading-content">
+      <div class="loading-text">LOADING... <span id="loading-percent">0</span>%</div>
+      <div class="loading-bar-container">
+        <div class="loading-bar" id="loading-bar"></div>
+      </div>
+    </div>
+  </div>
+
+<div class="toast-container" id="toastBox">
+  <span id="toastIcon" class="toast-icon"></span>
+  <span id="toastMessage">ข้อความ</span>
+</div>
+
+<div class="bg-layer">
+  <video autoplay muted loop playsinline class="bg-video" id="bgVideo"></video>
+  <div class="bg-image" id="bgImage"></div>
+</div>
+
+<div class="sticker-layer" id="stickerLayer"></div>
+
+<div class="top-nav">
+  
+  <div class="main-menu" style="display: flex; gap: 10px; flex-wrap: wrap;">
+    <button class="btn-icon btn-secondary" onclick="setViewMode('preview')">
+      <i class="fa-solid fa-house"></i> หน้าแรก
+    </button>
+    <button class="btn-icon btn-secondary" onclick="openInfoModal('tos')">
+      <i class="fa-solid fa-file-contract"></i> ข้อตกลงการจ้าง
+    </button>
+    <button class="btn-icon btn-secondary" onclick="openInfoModal('process')">
+      <i class="fa-solid fa-clipboard-list"></i> ขั้นตอนการทำงาน
+    </button>
+    
+    <button class="btn-icon btn-secondary" onclick="showToast('ไม่มีคิวงานในขณะนี้', 'success')">
+  <i class="fa-solid fa-list-check"></i> เช็คคิวงาน
+    </button>
+    <button class="btn-icon btn-secondary" onclick="openContactModal()">
+      <i class="fa-solid fa-address-book"></i> ติดต่อ
+    </button>
+  </div>
+
+  <div style="flex: 1;"></div> 
+  
+  <div class="admin-panel">
+    <div class="noti-bell-btn" onclick="openEstimateAdminViewer()" title="ดูรายการขอประเมินราคา">
+        <i class="fa-solid fa-bell"></i>
+        <div class="noti-badge" id="notiBadge">0</div>
+    </div>
+
+    <button class="btn-icon" id="pageMusicBtn" onclick="togglePageMusic()" style="display:none;"><i class="fa-solid fa-music"></i> เล่นเพลง</button>
+    
+    <div class="admin-tools" id="adminTools">
+      <button class="btn-icon btn-secondary" onclick="openCategoryOrderModal()"><i class="fa-solid fa-sort"></i> เรียงหมวดหมู่</button>
+      <button class="btn-icon btn-secondary" onclick="openSettingsModal()"><i class="fa-solid fa-gear"></i> Settings</button>
+    </div>
+    <button class="btn-icon" id="adminToggleBtn" onclick="toggleAdmin()">
+      <i class="fa fa-lock"></i> Admin
+    </button>
+  </div>
+
+</div>
+
+<div class="login-overlay" id="loginModal">
+  <div class="login-box">
+    <h3><i class="fa-solid fa-lock"></i> Admin Login</h3>
+    <input type="email" id="loginEmail" placeholder="Email">
+    <input type="password" id="loginPassword" placeholder="Password">
+    <button class="login-action-btn btn-submit" onclick="submitLogin()">เข้าสู่ระบบ</button>
+    <button class="login-action-btn btn-cancel" onclick="closeLogin()">ยกเลิก</button>
+  </div>
+</div>
+
+<div class="modal" id="categoryOrderModal" onclick="closeCategoryOrderModal()">
+  <div class="box" onclick="event.stopPropagation()" style="max-width: 400px;">
+    <button class="box-close" onclick="closeCategoryOrderModal()"><i class="fa-solid fa-xmark"></i></button>
+    <h3 style="color:var(--text-color); margin-top:0;"><i class="fa-solid fa-sort"></i> จัดเรียงลำดับหมวดหมู่</h3>
+    <p style="font-size:12px; color:var(--accent-color);">คลิกปุ่มลูกศรขึ้น/ลง เพื่อจัดเรียงลำดับหมวดหมู่อัลบั้มตามที่ต้องการ</p>
+    <div id="categoryOrderList" class="file-preview-container"></div>
+    <button class="primary-btn" onclick="saveCategoryOrder()"><i class="fa-solid fa-floppy-disk"></i> บันทึกการจัดเรียง</button>
+  </div>
+</div>
+
+<div class="modal" id="settingsModal">
+  <div class="box" style="max-width: 600px;">
+    <button class="box-close" onclick="document.getElementById('settingsModal').style.display='none'"><i class="fa-solid fa-xmark"></i></button>
+    <h3 style="margin-top:0;"><i class="fa-solid fa-palette"></i> ตั้งค่าระบบและหน้าตาเว็บ</h3>
+    
+    <label style="font-weight:600; font-size:14px; margin-bottom:5px; display:block;">สีธีมเว็บไซต์</label>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: var(--bg-color-1); padding: 15px; border-radius: 12px; border: 1px solid var(--border-light, #ddd);">
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <span style="font-size:13px;">สีพื้นหลัง 1:</span>
+        <input type="color" id="colorBg1" style="width:40px; height:40px; padding:0; margin:0; cursor:pointer; border:none;" value="#f8f9fa">
+      </div>
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <span style="font-size:13px;">สีพื้นหลัง 2:</span>
+        <input type="color" id="colorBg2" style="width:40px; height:40px; padding:0; margin:0; cursor:pointer; border:none;" value="#ffffff">
+      </div>
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <span style="font-size:13px;">สีตัวอักษร:</span>
+        <input type="color" id="colorText" style="width:40px; height:40px; padding:0; margin:0; cursor:pointer; border:none;" value="#111111">
+      </div>
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <span style="font-size:13px;">สีไฮไลท์:</span>
+        <input type="color" id="colorAccent" style="width:40px; height:40px; padding:0; margin:0; cursor:pointer; border:none;" value="#555555">
+      </div>
+    </div>
+    <hr>
+<h4 style="margin:0 0 10px;"><i class="fa-solid fa-file-pen"></i> แก้ไขเนื้อหาเมนู</h4>
+<label>เนื้อหา: ข้อตกลงการจ้าง (TOS)</label>
+<div style="margin-bottom: 18px;">
+    <div id="editor-tos" style="height: 150px; background: white;"></div>
+</div>
+
+<label>เนื้อหา: ขั้นตอนการทำงาน</label>
+<div style="margin-bottom: 18px;">
+    <div id="editor-process" style="height: 150px; background: white;"></div>
+</div>
+    
+
+    <label style="font-weight:600; font-size:14px; margin:15px 0 5px; display:block;">รูปภาพพื้นหลัง (อัปโหลดได้สูงสุด 10 รูป สไลด์อัตโนมัติ)</label>
+    <p style="font-size:12px; color:var(--accent-color); margin-top:0;">ภาพพื้นหลังเดิม (กดกากบาทเพื่อลบ)</p>
+    <div class="file-preview-container" id="existing-bgStore" style="margin-bottom: 10px; border: 1px dashed var(--border-light, #ddd); padding: 10px; border-radius: 12px; min-height: 50px;"></div>
+    
+    <p style="font-size:12px; color:var(--accent-color); margin-top:0;">อัปโหลดภาพพื้นหลังเพิ่มเติม (วิดีโอต้องเป็นรูปแรกเท่านั้น)</p>
+    <input type="file" accept="image/*,video/*" multiple onchange="handleFilesWithMemory(this, 'bgStore', 10)" style="margin-bottom: 5px; padding:10px;">
+    <div class="file-preview-container" id="preview-bgStore"></div>
+
+    <label style="font-size:13px; font-weight:600; margin-top:10px; display:block;">ความเร็วในการเปลี่ยนภาพ (วินาที)</label>
+    <input type="number" id="bgSpeedInput" value="10" min="3" style="width:100px; margin-bottom:15px;">
+
+    <label style="font-weight:600; font-size:14px; margin:15px 0 5px; display:block;"><i class="fa-solid fa-music"></i> ลิงก์เพลงประจำหน้านี้ (.mp3)</label>
+    <input type="text" id="pageAudioInput" placeholder="ใส่ลิงก์เพลง .mp3 (URL)">
+
+    <hr>
+    <label style="display:flex; justify-content:space-between; align-items:center; font-weight:600; color: crimson; background: #fff0f0; padding: 10px 15px; border-radius: 12px 12px 0 0; border: 1px solid #ffcccc; border-bottom: none;">
+      <span><i class="fa-solid fa-shield-halved"></i> เปิดใช้งานระบบลายน้ำ</span>
+      <input type="checkbox" id="watermarkToggle" onchange="toggleWatermark()" style="width:20px; height:20px; margin:0; cursor: pointer;">
+    </label>
+    <div style="background: #fff0f0; padding: 10px 15px 15px; border-radius: 0 0 12px 12px; border: 1px solid #ffcccc; border-top: none;">
+      <label style="font-size:12px; margin-bottom:5px; margin-top:0; color:crimson;">ข้อความลายน้ำ (Custom Watermark):</label>
+      <input type="text" id="watermarkTextInput" placeholder="เช่น YOUR NAME หรือ DO NOT REPOST" style="margin-bottom:0; padding: 10px; font-size:13px; width: 100%; box-sizing: border-box;">
+    </div>
+    
+    <hr>
+    <h4 style="margin:0 0 10px;"><i class="fa-solid fa-note-sticky"></i> ระบบสติกเกอร์ (ลากอิสระ)</h4>
+    <p style="font-size:12px; color:var(--accent-color);">อัปโหลดสติกเกอร์ (PNG) แอดมินสามารถ <b>"แตะ/คลิกค้างแล้วลาก"</b> เพื่อเปลี่ยนตำแหน่งบนหน้าเว็บ และ <b>"เลื่อนลูกกลิ้งเมาส์"</b> ตรงรูปเพื่อย่อ/ขยายได้ทันที</p>
+    <div style="display:flex; gap:10px;">
+      <input type="file" accept="image/png" id="newStickerFile" onchange="uploadSticker(this)" style="padding: 10px;">
+    </div>
+    <div id="stickerListAdmin" style="margin-top:10px;"></div>
+    <hr>
+    <h4 style="margin:0 0 10px;"><i class="fa-solid fa-file-pen"></i> แก้ไขเนื้อหาเมนู</h4>
+    
+    <label>เนื้อหา: ข้อตกลงการจ้าง (TOS)</label>
+    <div style="margin-bottom: 18px;">
+        <div id="editor-tos" style="height: 150px; background: white;"></div>
+    </div>
+
+    <label>เนื้อหา: ขั้นตอนการทำงาน</label>
+    <div style="margin-bottom: 18px;">
+        <div id="editor-process" style="height: 150px; background: white;"></div>
+    </div>
+    <hr>
+    <button class="primary-btn" onclick="saveThemeSettings(this)"><i class="fa-solid fa-floppy-disk"></i> บันทึกการตั้งค่า</button>
+  </div>
+</div>
+
+<button class="add" id="addBtn" onclick="openModal()"><i class="fa-solid fa-plus"></i></button>
+
+<header>
+  <h1>PRICE COMMISSION</h1>
+</header>
+
+<div class="filter-container" id="filterTabs"></div>
+
+<div class="comm-container" id="commGrid"></div>
+
+<div class="modal" id="modal" onclick="closeModal()">
+  <div class="box" onclick="event.stopPropagation()">
+    <button class="box-close" onclick="closeModal()"><i class="fa-solid fa-xmark"></i></button>
+    <h3 style="color:var(--text-color); margin-top:0;"><i class="fa-solid fa-pen-to-square"></i> จัดการคอมมิชชั่น</h3>
+    <input type="hidden" id="editId">
+
+    <label>📁 หมวดหมู่งาน (อัลบั้ม)</label>
+    <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+      <select id="commCategory" style="flex: 1; margin: 0;"></select>
+      <button type="button" class="btn-secondary" style="padding: 0 15px; border-radius: 12px; cursor: pointer; font-weight:bold;" onclick="addNewCategory()">➕ สร้างหมวดใหม่</button>
+    </div>
+    
+    <label>สถานะการรับงาน</label>
+    <select id="commStatus">
+        <option value="open">เปิดรับงาน (OPEN)</option>
+        <option value="close">ปิดรับงาน (CLOSE)</option>
+    </select>
+
+    <label>🖼️ รูปภาพปก/วิดีโอหลัก (เลือกเพิ่มได้เรื่อยๆ)</label>
+    <div id="existingMainMedia" class="file-preview-container" style="display:none; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px dashed #ccc;"></div>
+    <input type="file" id="commFiles" multiple accept="image/*,video/*" onchange="handleFilesWithMemory(this, 'mainStore', 10)">
+    <div id="preview-mainStore" class="file-preview-container"></div>
+    
+    <label>ชื่อหัวข้องาน</label>
+    <input type="text" id="commTitle" placeholder="เช่น ใส่ข้อความ / FULL CG">
+    
+    <label>รายละเอียดทั่วไป</label>
+    <div style="margin-bottom: 18px;">
+        <div id="editor-commDesc" style="height: 120px;"></div>
+    </div>
+    
+    <label>🏷️ ราคาเชิงพาณิชย์ (Commercial)</label>
+    <div style="margin-bottom: 18px;">
+        <div id="editor-commPriceComm" style="height: 120px;"></div>
+    </div>
+
+    <label>🏷️ ราคาส่วนตัว (Personal)</label>
+    <div style="margin-bottom: 18px;">
+        <div id="editor-commPricePers" style="height: 120px;"></div>
+    </div>
+
+    <label>🏷️ ราคาเพิ่มอื่นๆ (Add-ons)</label>
+    <div style="margin-bottom: 18px;">
+        <div id="editor-commPriceExtra" style="height: 120px;"></div>
+    </div>
+
+    <label>⏱️ ระยะเวลาการทำงาน</label>
+    <input type="text" id="commDuration" placeholder="เช่น 1-2 สัปดาห์ หรือ 3-7 วันทำการ">
+
+    <label>🔗 ลิงก์อ่านรายละเอียดก่อนจ้าง (ถ้ามี)</label>
+    <input type="text" id="commTermsLink" placeholder="เช่น https://your-link.com หรือใส่ URL เต็มๆ">
+
+    <label style="color:#d93025;"><i class="fa-regular fa-images"></i> รูปภาพ/วิดีโอตัวอย่างเพิ่มเติมท้ายเรื่อง</label>
+    <div id="existingExampleMedia" class="file-preview-container" style="display:none; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px dashed #ccc;"></div>
+    <input type="file" id="commExampleFiles" multiple accept="image/*,video/*" onchange="handleFilesWithMemory(this, 'exampleStore', 20)">
+    <div id="preview-exampleStore" class="file-preview-container"></div>
+
+    <button class="primary-btn" id="btnSaveComm" onclick="saveCommission()"><i class="fa-solid fa-floppy-disk"></i> บันทึกข้อมูล</button>
+  </div>
+</div>
+
+<div class="modal" id="estimateFormModal" onclick="closeEstimateForm()">
+  <div class="box" onclick="event.stopPropagation()">
+    <button class="box-close" onclick="closeEstimateForm()"><i class="fa-solid fa-xmark"></i></button>
+    <h3 style="color:var(--text-color); margin-top:0;"><i class="fa-solid fa-file-invoice-dollar"></i> ฟอร์มประเมินราคาคอมมิชชั่น</h3>
+    <p style="font-size:12px; color: crimson; background:#fff0f0; padding:10px; border-radius:8px; border:1px solid #ffcccc;">
+        <b>หมายเหตุ:</b> ทางเราจะติดต่อทักไปประเมินราคา ให้พิจารณา หากยังไม่ตรงตามต้องการสามารถปฏิเสธหรือไม่ตอบกลับได้<br>
+        <span style="color:red; font-weight:bold;">*เมื่อกดส่งฟอร์มแล้วจะไม่สามารถแก้ไขได้*</span>
+    </p>
+
+    <label>📌 ประเภทงาน (Type)</label>
+    <input type="text" id="estType" readonly style="background:#eee; font-weight:bold; color:#555;">
+    
+    <label>👤 ข้อมูลการติดต่อ (ช่องทางติดต่อกลับ เช่น FB, X, Email)</label>
+    <input type="text" id="estContact" placeholder="กรุณาระบุช่องทางติดต่อกลับให้ชัดเจน">
+
+    <label>💰 งบประมาณ (Budget)</label>
+    <input type="text" id="estBudget" placeholder="เช่น 1,500 - 3,000 THB หรือ 'ให้ประเมินมาเลย'">
+
+    <label>📝 รายละเอียดตัวละคร (Character Details)</label>
+    <textarea id="estCharDetails" rows="3" placeholder="ระบุเพศ, อายุ, ลักษณะนิสัย, สีตา, สีผม ฯลฯ"></textarea>
+
+    <label>🎨 บรีฟงาน / ท่าโพส (Brief Details)</label>
+    <textarea id="estBrief" rows="3" placeholder="อธิบายท่าทางที่ต้องการ, โทนสี, บรรยากาศ ฯลฯ"></textarea>
+
+    <label>🖼️ แนบไฟล์ภาพเรฟเฟอเรนซ์ (จำกัดสูงสุด 20 ภาพ *ไฟล์ละไม่เกิน 5MB)</label>
+    <input type="file" id="estFiles" multiple accept="image/*" onchange="handleClientFiles(this)" style="margin-bottom: 5px; padding:10px;">
+    <div class="file-preview-container" id="preview-clientStore"></div>
+
+    <button class="primary-btn" id="btnSubmitEstimate" onclick="submitEstimateRequest(this)"><i class="fa-solid fa-paper-plane"></i> ส่งฟอร์มให้ประเมินราคา</button>
+  </div>
+</div>
+
+<div class="modal" id="adminEstimatesModal" onclick="closeAdminEstimates()">
+  <div class="box" onclick="event.stopPropagation()">
+    <button class="box-close" onclick="closeAdminEstimates()"><i class="fa-solid fa-xmark"></i></button>
+    <h3 style="color:var(--text-color); margin-top:0;"><i class="fa-solid fa-bell"></i> รายการขอประเมินราคา (สำหรับแอดมิน)</h3>
+    <p style="font-size:12px; color:var(--accent-color);">*หากติดต่อลูกค้าและตกลงเรียบร้อยแล้ว ให้กด "ลบทิ้ง" เพื่อเคลียร์พื้นที่ฐานข้อมูลและรูปภาพที่อัปโหลดมาครับ</p>
+    <hr>
+    <div id="estimatesListContainer"></div>
+  </div>
+</div>
+
+<div class="modal" id="viewModal" onclick="closeViewModalCustom()">
+  <div class="box" onclick="event.stopPropagation()">
+    <button class="box-close" onclick="closeViewModalCustom()"><i class="fa-solid fa-xmark"></i></button>
+  
+    <div id="viewContent" style="margin-top: 10px;"></div>
+  </div>
+</div>
+
+<div class="modal" id="infoModal" onclick="closeInfoModal()">
+  <div class="box" onclick="event.stopPropagation()" style="max-width: 600px;">
+    <button class="box-close" onclick="closeInfoModal()"><i class="fa-solid fa-xmark"></i></button>
+    <h3 id="infoModalTitle" style="color:var(--text-color); margin-top:0;">หัวข้อ</h3>
+    
+    <div id="infoModalContent" style="color:var(--text-color); line-height: 1.6; font-size: 14px; margin-top: 15px;">
+      </div>
+    
+    <hr>
+    <button class="primary-btn" onclick="closeInfoModal()">รับทราบและปิดหน้าต่าง</button>
+  </div>
+</div>
+
+<div class="lightbox-modal" id="lightboxModal" onclick="closeLightbox()">
+  <button class="lightbox-close" onclick="closeLightbox()"><i class="fa-solid fa-xmark"></i></button>
+  <div id="lightboxContainer" style="display:flex; justify-content:center; align-items:center; width:100%; height:100%;" onclick="event.stopPropagation()">
+  </div>
+</div>
+
+<div class="modal" id="cropperModal" style="z-index: 3000;">
+  <div class="box" style="max-width: 800px; display: flex; flex-direction: column; gap: 15px;">
+    <h3 style="margin-top:0; color:var(--text-color);"><span style="display:flex; align-items:center; gap:8px;"><i class="fa-solid fa-crop"></i> จัดการขนาด / ซูมรูปภาพ</span> <button onclick="closeCropperModal()" style="background:none; border:none; font-size:24px; cursor:pointer; color: var(--text-color); float: right;"><i class="fa-solid fa-xmark"></i></button></h3>
+    <div style="display: flex; gap: 20px; flex-wrap: wrap;">
+        <div style="flex: 1; min-width: 300px; height: 400px; overflow: hidden; background: var(--bg-color-1); border-radius: 12px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border-light, #ddd);">
+            <img id="cropperImage" src="" style="max-width: 100%; max-height: 400px;">
+        </div>
+        <div style="width: 200px; display: flex; flex-direction: column; gap: 15px; align-items: center; justify-content: center;">
+            <b style="font-size: 14px; color: var(--accent-color);">ตัวอย่าง (Preview)</b>
+            <div class="realtime-preview" style="width: 150px; height: 150px; background: var(--bg-color-1); overflow: hidden; box-shadow: 0 4px 10px rgba(0,0,0,0.1); border-radius: 12px; border: 1px solid var(--border-light, #ddd);"></div>
+            <div style="display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; justify-content: center;">
+                <button class="btn-secondary" style="padding: 8px 12px; border-radius: 8px; cursor:pointer;" onclick="cropperZoom(0.1)"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
+                <button class="btn-secondary" style="padding: 8px 12px; border-radius: 8px; cursor:pointer;" onclick="cropperZoom(-0.1)"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
+            </div>
+        </div>
+    </div>
+    <div style="display:flex; gap:10px; margin-top:15px; justify-content: flex-end;">
+       <button class="btn-secondary" style="width: auto; padding: 10px 20px; border-radius: 12px; cursor:pointer;" onclick="closeCropperModal()">ยกเลิก</button>
+       <button class="primary-btn" style="width: auto; padding: 10px 20px; margin-top:0;" onclick="confirmCrop(this)"><i class="fa-solid fa-check"></i> บันทึกภาพ</button>
+    </div>
+  </div>
+</div>
+
+<footer style="text-align: center; padding: 20px; font-size: 12px; color: var(--accent-color); margin-top: 40px; border-top: 1px solid var(--border-light, #ddd); position: relative; z-index: 2;">
+  Original Template by zonexkun | Art & Design by Kitty
+  <img id="runaway-cat" src="https://www.dropbox.com/scl/fi/vx2ejq1u5300kiyo059md/meo.png?rlkey=jk640mq9ahkhhtm9u1prcf6aj&st=n1m4nof1&raw=1" 
+     style="position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); 
+            width: 80px; cursor: pointer; z-index: 9999; transition: all 0.2s ease-out;">
+</footer>
+
+<script>
+  const firebaseConfig = {
+    apiKey: "AIzaSyAm9oPVsZbMy34WqaVEhU4F6X6eSC0tWzc",
+    authDomain: "pinkcat-commisson.firebaseapp.com",
+    databaseURL: "https://pinkcat-commisson-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "pinkcat-commisson",
+    storageBucket: "pinkcat-commisson.firebasestorage.app",
+    messagingSenderId: "1009095810224",
+    appId: "1:1009095810224:web:c31e9b55d58aaa74a12f75"
+  };
+
+  // เช็กว่ายังไม่มีการเชื่อมต่อ ถึงจะเริ่มทำงาน
+  if (!firebase.apps.length) {
+    firebase.initializeApp(firebaseConfig);
+  }
+  
+  const auth = firebase.auth();
+  const db = firebase.database();
+  const storage = firebase.storage();
+  
+  let isAdmin = false;
+  // ฟังก์ชันจัดรูปแบบข้อความ (ที่หายไป)
+  function escapeHTML(str) {
+    if (!str) return "";
+    return str.replace(/[&<>'"]/g, function(tag) {
+      const charsToReplace = { '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' };
+      return charsToReplace[tag] || tag;
+    });
+  }
+
+// ⚠️ ข้อมูลตัวอย่างเริ่มต้น (สามารถเปลี่ยนลิงก์ภาพ Placeholder เป็นภาพที่ต้องการได้)
+let defaultData = [
+  {
+    id: 1, title: "ตัวอย่างงาน Full CG", category: "Full CG",
+    desc: "งานวาดแบบจัดเต็ม ลงสีแสงเงาครบถ้วน", 
+    price_commercial: "เริ่มต้นที่ 1,500 บาท", price_personal: "เริ่มต้นที่ 800 บาท",
+    price_extras: "พรอพ: +100 บาท", duration: "1-2 สัปดาห์", terms_link: "", status: "open", 
+    media: ["https://via.placeholder.com/1920x1080?text=Your+Cover+Image"], example_media: []
+  }
+];
+let commissions = [];
+let estimatesData = [];
+let slideIntervals = {}; 
+let autoPlayStates = {}; 
+
+let viewMode = 'preview'; 
+let currentCategory = '';
+let currentRenderLimit = 15; 
+
+// 🌟 ตัวแปรเก็บความจำลำดับ 🌟
+let categoryOrder = [];
+
+const fileStores = {};
+let existingMainMedia = [];
+let existingExampleMedia = [];
+let clientEstimateStore = new DataTransfer();
+
+let globalStickers = [];
+let existingBgImages = []; 
+let bgInterval; 
+
+// 🌟 เริ่มต้นใช้งาน WYSIWYG Editor (Quill.js) 🌟
+var quillOptions = {
+  theme: 'snow',
+  placeholder: 'พิมพ์ข้อความที่นี่...',
+  modules: {
+    toolbar: [
+      ['bold', 'italic', 'underline', 'strike'],        
+      [{ 'list': 'ordered'}, { 'list': 'bullet' }],
+      [{ 'color': [] }, { 'background': [] }],
+      [{ 'align': [] }],  
+      ['link', 'video'],   // 👈 เพิ่มบรรทัดนี้เข้าไปค่ะ
+      ['clean']                                         
+    ]
+  }
+};
+var quillDesc = new Quill('#editor-commDesc', quillOptions);
+var quillPriceComm = new Quill('#editor-commPriceComm', quillOptions);
+var quillPricePers = new Quill('#editor-commPricePers', quillOptions);
+var quillPriceExtra = new Quill('#editor-commPriceExtra', quillOptions);
+var quillTOS = new Quill('#editor-tos', quillOptions);
+var quillProcess = new Quill('#editor-process', quillOptions);
+
+
+window.addEventListener('load', () => {
+  let percent = 0;
+  const percentEl = document.getElementById('loading-percent');
+  const barEl = document.getElementById('loading-bar');
+  const loadingScreen = document.getElementById('loading-screen');
+
+  if(loadingScreen && percentEl && barEl) {
+    const interval = setInterval(() => {
+      percent += Math.floor(Math.random() * 15) + 5;
+      if(percent >= 100) {
+        percent = 100;
+        clearInterval(interval);
+        setTimeout(() => {
+          loadingScreen.style.opacity = '0';
+          loadingScreen.style.visibility = 'hidden';
+        }, 300);
+      }
+      percentEl.innerText = percent;
+      barEl.style.width = percent + '%';
+    }, 50);
+  }
+});
+
+function finishLoadingScreen() {
+  if (document.getElementById('loading-screen')?.style.display === 'none') return;
+  const percentEl = document.getElementById('loading-percent');
+  const barEl = document.getElementById('loading-bar');
+  const loadingScreen = document.getElementById('loading-screen');
+  
+  if (percentEl) percentEl.innerText = '100';
+  if (barEl) barEl.style.width = '100%';
+  
+  setTimeout(() => {
+    if(loadingScreen) {
+      loadingScreen.style.opacity = '0';
+      loadingScreen.style.visibility = 'hidden';
+      setTimeout(() => { loadingScreen.style.display = 'none'; }, 500);
+    }
+  }, 400);
+}
+
+function setBtnLoading(btn, isLoading) {
+    if(!btn) return;
+    if(isLoading) {
+        btn.disabled = true;
+        btn.dataset.originalText = btn.innerHTML;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังประมวลผล...';
+    } else {
+        btn.disabled = false;
+        btn.innerHTML = btn.dataset.originalText;
+    }
+}
+
+function showToast(message, type = 'success') {
+  const toastBox = document.getElementById('toastBox');
+  const toastMessage = document.getElementById('toastMessage');
+  const toastIcon = document.getElementById('toastIcon');
+
+  toastMessage.innerText = message;
+  if (type === 'success') {
+    toastIcon.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
+    toastIcon.className = 'toast-icon success';
+  } else {
+    toastIcon.innerHTML = '<i class="fa-solid fa-circle-exclamation"></i>';
+    toastIcon.className = 'toast-icon error';
+  }
+
+  toastBox.classList.add('show');
+  
+  setTimeout(() => {
+    toastBox.classList.remove('show');
+  }, 3000);
+}
+
+const colorInputs = ['colorBg1', 'colorBg2', 'colorText', 'colorAccent'];
+colorInputs.forEach(id => {
+  document.getElementById(id).addEventListener('input', (e) => {
+    const varName = id === 'colorBg1' ? '--bg-color-1' :
+                    id === 'colorBg2' ? '--bg-color-2' :
+                    id === 'colorText' ? '--text-color' : '--accent-color';
+    document.documentElement.style.setProperty(varName, e.target.value);
+  });
+});
+
+async function saveThemeSettings(btn) {
+  if (!isAdmin) return;
+  setBtnLoading(btn, true);
+  try {
+      let newBgFiles = fileStores['bgStore'] ? fileStores['bgStore'].files : [];
+      let combinedBgs = [...existingBgImages];
+      
+      if(newBgFiles.length > 0) {
+         for(let f of newBgFiles) { 
+             let url = await uploadFileToStorage(f, 'backgrounds'); 
+             combinedBgs.push(url); 
+         }
+      }
+
+      let customWatermarkText = document.getElementById('watermarkTextInput').value.trim();
+
+      const themeSettings = {
+        bg1: document.getElementById('colorBg1').value,
+        bg2: document.getElementById('colorBg2').value,
+        text: document.getElementById('colorText').value,
+        accent: document.getElementById('colorAccent').value,
+        bgImages: combinedBgs,
+        bgSpeed: parseInt(document.getElementById('bgSpeedInput').value) || 10,
+        pageAudioUrl: document.getElementById('pageAudioInput').value.trim(),
+        watermarkText: customWatermarkText
+      };
+      
+      await db.ref('zonekunWebData/themeSettings').set(themeSettings);
+      
+      if(customWatermarkText) {
+          const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 40"><text x="100" y="25" font-size="20" fill="rgba(255,255,255,0.8)" text-anchor="middle" font-family="sans-serif" font-weight="bold" letter-spacing="3">${customWatermarkText}</text></svg>`;
+          document.documentElement.style.setProperty('--watermark-url', `url('data:image/svg+xml;utf8,${encodeURIComponent(svg)}')`);
+      } else {
+          document.documentElement.style.setProperty('--watermark-url', `url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 40"><text x="100" y="25" font-size="20" fill="rgba(255,255,255,0.8)" text-anchor="middle" font-family="sans-serif" font-weight="bold" letter-spacing="3">© COPYRIGHT</text></svg>')`);
+      }
+
+      showToast("บันทึกการตั้งค่าสำเร็จ!", "success");
+      fileStores['bgStore'] = new DataTransfer();
+      document.getElementById('preview-bgStore').innerHTML = '';
+      document.getElementById('settingsModal').style.display='none';
+  } catch(e) {
+      showToast(e.message, "error");
+  }
+  setBtnLoading(btn, false);
+}
+
+function toggleWatermark() {
+  const isOn = document.getElementById('watermarkToggle').checked;
+  if(isOn) { document.body.classList.add('watermark-on'); } else { document.body.classList.remove('watermark-on'); }
+  if(isAdmin) db.ref('priceCommissionData/settings/watermark').set(isOn);
+}
+
+function togglePageMusic() {
+    const audio = document.getElementById('pageAudioPlayer');
+    const btn = document.getElementById('pageMusicBtn');
+    if (audio.paused) {
+        audio.play();
+        btn.innerHTML = '<i class="fa-solid fa-pause"></i> พักเพลง';
+        btn.style.background = 'var(--text-color)';
+        btn.style.color = '#fff';
+    } else {
+        audio.pause();
+        btn.innerHTML = '<i class="fa-solid fa-music"></i> เล่นเพลง';
+        btn.style.background = 'rgba(20, 20, 20, 0.8)';
+        btn.style.color = '#fff';
+    }
+}
+
+function startBgSlider(images, speedSec) {
+    clearInterval(bgInterval);
+    const bgVideo = document.getElementById("bgVideo");
+    const bgImage = document.getElementById("bgImage");
+    
+    if (!images || images.length === 0) {
+        bgVideo.style.display = "none";
+        bgImage.style.opacity = "0";
+        return;
+    }
+
+    if (images[0].match(/\.(mp4|webm)$/i)) {
+        bgVideo.src = images[0];
+        bgVideo.style.display = "block";
+        bgImage.style.opacity = "0";
+    } else {
+        bgVideo.style.display = "none";
+        bgImage.style.backgroundImage = `url('${images[0]}')`;
+        bgImage.style.opacity = "1";
+        
+        if (images.length > 1) {
+            let idx = 0;
+            bgInterval = setInterval(() => {
+                bgImage.style.opacity = "0"; 
+                setTimeout(() => {
+                    idx = (idx + 1) % images.length;
+                    bgImage.style.backgroundImage = `url('${images[idx]}')`;
+                    bgImage.style.opacity = "1"; 
+                }, 1000); 
+            }, Math.max(speedSec, 3) * 1000); 
+        }
+    }
+}
+
+function renderExistingBgs() {
+    let container = document.getElementById('existing-bgStore');
+    if(!container) return;
+    container.innerHTML = '';
+    if(existingBgImages.length === 0) {
+        container.innerHTML = '<p style="font-size:12px; color:#888; margin:0; text-align:center;">ไม่มีภาพพื้นหลังเดิม</p>';
+        return;
+    }
+    existingBgImages.forEach((bgUrl, index) => {
+        let isVideo = bgUrl.match(/\.(mp4|webm)$/i);
+        let icon = isVideo ? '<i class="fa-solid fa-video"></i>' : '<i class="fa-solid fa-image"></i>';
+        let item = document.createElement('div');
+        item.className = 'file-preview-item';
+        item.innerHTML = `
+            <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                ${icon} พื้นหลังลำดับที่ ${index + 1}
+            </span>
+            <button type="button" class="btn-del-small" onclick="removeExistingBg(${index})" title="ลบภาพนี้ออก">
+                <i class="fa-solid fa-xmark"></i> ลบ
+            </button>
+        `;
+        container.appendChild(item);
+    });
+}
+
+function removeExistingBg(index) {
+    if(!confirm("ต้องการลบพื้นหลังนี้ออกใช่หรือไม่?")) return;
+    existingBgImages.splice(index, 1);
+    renderExistingBgs();
+}
+
+const loginModal = document.getElementById("loginModal");
+
+function openLogin() { loginModal.classList.add("active"); }
+function closeLogin() { loginModal.classList.remove("active"); document.getElementById("loginEmail").value = ""; document.getElementById("loginPassword").value = ""; }
+
+function submitLogin() {
+  let email = document.getElementById("loginEmail").value;
+  let pass = document.getElementById("loginPassword").value;
+
+  if(!email || !pass) { showToast("กรุณากรอกอีเมลและรหัสผ่านให้ครบถ้วน", "error"); return; }
+  auth.signInWithEmailAndPassword(email, pass)
+    .then(() => { showToast("เข้าสู่ระบบแอดมินสำเร็จ!", "success"); closeLogin(); })
+    .catch((error) => { showToast("ข้อมูลเข้าสู่ระบบไม่ถูกต้อง", "error"); });
+}
+
+auth.onAuthStateChanged((user) => {
+  isAdmin = !!user;
+  updateAdminUI();
+  renderAll();
+  renderStickerAdmin();
+  renderStickersOnPage();
+});
+
+function toggleAdmin() {
+  if(!isAdmin) { openLogin(); } 
+  else { if(confirm("ต้องการออกจากระบบแอดมินใช่หรือไม่?")) { auth.signOut().then(() => showToast("ออกจากระบบแอดมินแล้ว", "success")); } }
+}
+
+function openSettingsModal() {
+    if(!isAdmin) return;
+    document.getElementById('settingsModal').style.display='flex';
+}
+
+function updateAdminUI() {
+  const tools = document.getElementById("adminTools"); 
+  const addBtn = document.getElementById("addBtn");
+  const lockIcon = document.getElementById("adminToggleBtn").querySelector("i");
+  if(isAdmin) {
+    tools.style.display = "flex"; addBtn.style.display = "flex"; 
+    lockIcon.className = "fa fa-unlock";
+    document.getElementById("adminToggleBtn").style.background = "var(--accent-color)";
+  } else {
+    tools.style.display = "none"; addBtn.style.display = "none"; 
+    lockIcon.className = "fa fa-lock";
+    document.getElementById("adminToggleBtn").style.background = "rgba(20, 20, 20, 0.8)";
+  }
+}
+
+db.ref('zonekunWebData/themeSettings').on('value', (snapshot) => {
+  const settings = snapshot.val();
+  if(settings) {
+    document.documentElement.style.setProperty('--bg-color-1', settings.bg1);
+    document.documentElement.style.setProperty('--bg-color-2', settings.bg2);
+    document.documentElement.style.setProperty('--text-color', settings.text);
+    document.documentElement.style.setProperty('--accent-color', settings.accent);
+    
+    if(document.getElementById('watermarkTextInput')) document.getElementById('watermarkTextInput').value = settings.watermarkText || "";
+    if(settings.watermarkText) {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 40"><text x="100" y="25" font-size="20" fill="rgba(255,255,255,0.8)" text-anchor="middle" font-family="sans-serif" font-weight="bold" letter-spacing="3">${settings.watermarkText}</text></svg>`;
+        document.documentElement.style.setProperty('--watermark-url', `url('data:image/svg+xml;utf8,${encodeURIComponent(svg)}')`);
+    } else {
+        document.documentElement.style.setProperty('--watermark-url', `url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 40"><text x="100" y="25" font-size="20" fill="rgba(255,255,255,0.8)" text-anchor="middle" font-family="sans-serif" font-weight="bold" letter-spacing="3">© COPYRIGHT</text></svg>')`);
+    }
+
+    if(settings.bgImages && settings.bgImages.length > 0) { existingBgImages = settings.bgImages; } 
+    else if (settings.bgUrl) { existingBgImages = [settings.bgUrl]; } 
+    else { existingBgImages = []; }
+
+    let speed = settings.bgSpeed || 10;
+    if(document.getElementById('bgSpeedInput')) document.getElementById('bgSpeedInput').value = speed;
+    renderExistingBgs();
+    startBgSlider(existingBgImages, speed);
+
+    const pAudio = document.getElementById('pageAudioPlayer');
+    const pAudioBtn = document.getElementById('pageMusicBtn');
+    if(settings.pageAudioUrl) {
+        if(document.getElementById('pageAudioInput')) document.getElementById('pageAudioInput').value = settings.pageAudioUrl;
+        pAudio.src = settings.pageAudioUrl;
+        pAudioBtn.style.display = 'flex';
+        pAudioBtn.innerHTML = '<i class="fa-solid fa-music"></i> เล่นเพลง';
+        pAudioBtn.style.background = 'rgba(20, 20, 20, 0.8)';
+        pAudioBtn.style.color = '#fff';
+    } else {
+        if(document.getElementById('pageAudioInput')) document.getElementById('pageAudioInput').value = '';
+        pAudio.src = '';
+        pAudioBtn.style.display = 'none';
+    }
+  }
+}, (error) => {
+  console.error(error);
+  finishLoadingScreen();
+});
+
+db.ref('priceCommissionData').on('value', (snapshot) => {
+  const data = snapshot.val() || {};
+  
+  if (data.commissions) {
+      commissions = Array.isArray(data.commissions) ? data.commissions : Object.values(data.commissions);
+  } else {
+      commissions = defaultData;
+  }
+  
+  if (data.estimates) {
+      estimatesData = Array.isArray(data.estimates) ? data.estimates : Object.values(data.estimates);
+  } else {
+      estimatesData = [];
+  }
+  updateNotificationBell();
+
+  let settings = data.settings || {};
+  
+  if(settings.categoryOrder) {
+      categoryOrder = settings.categoryOrder;
+  } else {
+      categoryOrder = [];
+  }
+
+  if(settings.watermark !== undefined) {
+      if(document.getElementById('watermarkToggle')) document.getElementById('watermarkToggle').checked = settings.watermark;
+      if(settings.watermark) document.body.classList.add('watermark-on');
+      else document.body.classList.remove('watermark-on');
+  }
+  if(settings.stickers) {
+      globalStickers = settings.stickers;
+      renderStickersOnPage();
+      renderStickerAdmin();
+  }
+
+  updateCategoryDropdown();
+  renderAll();
+  finishLoadingScreen();
+}, (error) => {
+  console.error(error);
+  finishLoadingScreen();
+});
+
+function updateNotificationBell() {
+    const badge = document.getElementById('notiBadge');
+    if(estimatesData.length > 0) {
+        badge.innerText = estimatesData.length;
+        badge.classList.add('show');
+    } else {
+        badge.classList.remove('show');
+    }
+}
+
+function openEstimateForm(postId, postTitle) {
+    document.getElementById("estType").value = postTitle; 
+    document.getElementById("estContact").value = "";
+    document.getElementById("estBudget").value = "";
+    document.getElementById("estCharDetails").value = "";
+    document.getElementById("estBrief").value = "";
+    clientEstimateStore = new DataTransfer();
+    document.getElementById('estFiles').value = '';
+    renderClientFilePreview();
+    document.getElementById("estimateFormModal").style.display = "flex";
+}
+function closeEstimateForm() { document.getElementById("estimateFormModal").style.display = "none"; }
+
+function handleClientFiles(inputElement) {
+  const dt = clientEstimateStore;
+  for (let file of inputElement.files) {
+    if (file.size > 5 * 1024 * 1024) { showToast(`ไฟล์ ${file.name} ใหญ่เกิน 5MB!`, "error"); continue; } 
+    if (dt.items.length < 20) {
+      let exists = false; for(let i=0; i<dt.files.length; i++) { if(dt.files[i].name === file.name) exists = true; }
+      if(!exists) dt.items.add(file);
+    } else { showToast("อัปโหลดได้สูงสุด 20 ไฟล์", "error"); break; }
+  }
+  inputElement.files = dt.files; renderClientFilePreview();
+}
+
+function renderClientFilePreview() {
+  const previewDiv = document.getElementById('preview-clientStore'); previewDiv.innerHTML = '';
+  for (let i = 0; i < clientEstimateStore.files.length; i++) {
+    const file = clientEstimateStore.files[i]; 
+    const item = document.createElement('div'); item.className = 'file-preview-item';
+    item.innerHTML = `<span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><i class="fa-solid fa-image"></i> ${file.name}</span>
+      <button type="button" class="btn-del-small" onclick="removeClientFile(${i})"><i class="fa-solid fa-xmark"></i></button>`;
+    previewDiv.appendChild(item);
+  }
+}
+function removeClientFile(index) {
+  const newDt = new DataTransfer();
+  for (let i = 0; i < clientEstimateStore.files.length; i++) { if (i !== index) newDt.items.add(clientEstimateStore.files[i]); }
+  clientEstimateStore = newDt; renderClientFilePreview(); document.getElementById('estFiles').value = '';
+}
+
+/* ================= DISCORD WEBHOOK (ESTIMATE FORM) ================= */
+async function sendEstimateDiscordWebhook(estimateData) {
+    // ⚠️ ใส่ลิงก์ Discord Webhook ตรงนี้เพื่อให้ระบบแจ้งเตือนเข้าเซิร์ฟเวอร์
+    const webhookUrl = "YOUR_DISCORD_WEBHOOK_URL_HERE"; 
+
+    // ดึงรูปแรกมาแสดงใน Embed (ถ้ามี)
+    let imageUrl = null;
+    if (estimateData.images && estimateData.images.length > 0) {
+        imageUrl = estimateData.images[0]; 
+    }
+
+    const embed = {
+        title: "📝 มีคำขอประเมินราคาใหม่เข้าสู่ระบบ!",
+        color: 3447003, // สีฟ้า
+        fields: [
+            { name: "📌 ประเภทงาน", value: estimateData.type || "-", inline: true },
+            { name: "👤 ช่องทางติดต่อ", value: estimateData.contact || "-", inline: true },
+            { name: "💰 งบประมาณ", value: estimateData.budget || "-", inline: true },
+            { name: "📝 รายละเอียดตัวละคร", value: estimateData.charDetails || "-", inline: false },
+            { name: "🎨 บรีฟงาน / ท่าโพส", value: estimateData.brief || "-", inline: false }
+        ],
+        footer: { text: `Commission System • มีไฟล์แนบ ${estimateData.images ? estimateData.images.length : 0} ภาพ` },
+        timestamp: new Date().toISOString()
+    };
+
+    // ถ้ารูปมีให้เซ็ตเป็น Image Embed
+    if (imageUrl) {
+        embed.image = { url: imageUrl };
+    }
+
+    try {
+        await fetch(webhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ embeds: [embed] })
+        });
+    } catch (e) {
+        console.error("Webhook Error:", e);
+    }
+}
+
+async function submitEstimateRequest(btn) {
+    let type = document.getElementById("estType").value;
+    let contact = escapeHTML(document.getElementById("estContact").value.trim());
+    let budget = escapeHTML(document.getElementById("estBudget").value.trim());
+    let charDetails = escapeHTML(document.getElementById("estCharDetails").value.trim());
+    let brief = escapeHTML(document.getElementById("estBrief").value.trim());
+
+    if(!contact) return showToast("กรุณาระบุช่องทางการติดต่อกลับด้วยครับ", "error");
+    if(!brief && clientEstimateStore.files.length === 0) return showToast("กรุณาพิมพ์บรีฟงาน หรือแนบรูปอย่างน้อย 1 รูปครับ", "error");
+
+    setBtnLoading(btn, true); showToast("กำลังอัปโหลดไฟล์และส่งฟอร์ม...", "success");
+
+    try {
+        let uploadedFiles = [];
+        if(clientEstimateStore.files.length > 0) {
+            for(let f of clientEstimateStore.files) { 
+                let url = await uploadFileToStorage(f, 'client_estimates'); 
+                uploadedFiles.push(url); 
+            }
+        }
+
+        let newEst = { id: Date.now(), type, contact, budget, charDetails, brief, images: uploadedFiles, timestamp: new Date().toLocaleString('th-TH') };
+        
+        let currentEstData = [...estimatesData];
+        currentEstData.unshift(newEst);
+        await db.ref('priceCommissionData/estimates').set(currentEstData);
+
+        sendEstimateDiscordWebhook(newEst);
+        
+        showToast("ส่งฟอร์มประเมินราคาเรียบร้อยแล้ว!", "success");
+        closeEstimateForm();
+    } catch(e) {
+        showToast("เกิดข้อผิดพลาด: " + e.message, "error");
+    }
+    setBtnLoading(btn, false);
+}
+
+function openEstimateAdminViewer() {
+    if(!isAdmin) return showToast("ระบบแสดงแจ้งเตือนคิวงาน (แอดมินเท่านั้นที่จัดการได้)", "error");
+    
+    let container = document.getElementById("estimatesListContainer");
+    container.innerHTML = "";
+    if(estimatesData.length === 0) {
+        container.innerHTML = "<p style='text-align:center; color:#888;'>ยังไม่มีคิวขอประเมินราคาครับ</p>";
+    } else {
+        estimatesData.forEach(est => {
+            let imgHtml = "";
+            if(est.images && est.images.length > 0) {
+                imgHtml = `<div class="example-gallery" style="margin-bottom:10px;">` + est.images.map(img => `<div class="media-wrapper" onclick="openLightbox('${img}', 'image')"><img src="${img}"></div>`).join('') + `</div>`;
+            }
+
+            container.innerHTML += `
+                <div class="est-card">
+                    <button class="btn-del-small" style="position:absolute; top:15px; right:15px; padding:5px 10px; border-radius:8px;" onclick="deleteEstimateAdmin(${est.id})"><i class="fa-solid fa-trash"></i> ลบทิ้ง</button>
+                    <h4>📌 ประเภท: ${est.type}</h4>
+                    <p><i class="fa-regular fa-clock"></i> ส่งเมื่อ: ${est.timestamp}</p>
+                    <b>👤 ติดต่อ:</b> <div class="est-info">${est.contact}</div>
+                    <b>💰 งบ:</b> <div class="est-info">${est.budget || '-'}</div>
+                    <b>📝 ตัวละคร:</b> <div class="est-info">${est.charDetails || '-'}</div>
+                    <b>🎨 บรีฟ:</b> <div class="est-info">${est.brief || '-'}</div>
+                    ${imgHtml}
+                </div>
+            `;
+        });
+    }
+    document.getElementById("adminEstimatesModal").style.display = "flex";
+}
+function closeAdminEstimates() { document.getElementById("adminEstimatesModal").style.display = "none"; }
+
+/* 🌟 ฟังก์ชันช่วยเรียงลำดับหมวดหมู่ 🌟 */
+function getSortedCategories() {
+    let uniqueCats = [...new Set(commissions.map(c => c.category || 'General'))];
+    //if(!uniqueCats.includes("General")) uniqueCats.push("General");
+    
+    uniqueCats.sort((a, b) => {
+        let idxA = categoryOrder.indexOf(a);
+        let idxB = categoryOrder.indexOf(b);
+        if(idxA === -1) idxA = 999; 
+        if(idxB === -1) idxB = 999;
+        return idxA - idxB;
+    });
+    return uniqueCats;
+}
+
+function updateCategoryDropdown() {
+  let categories = getSortedCategories();
+  
+  let sel = document.getElementById("commCategory");
+  let currentVal = sel.value;
+  sel.innerHTML = "";
+  categories.forEach(cat => {
+    let opt = document.createElement("option");
+    opt.value = cat; opt.innerText = cat;
+    sel.appendChild(opt);
+  });
+  if(currentVal && categories.includes(currentVal)) sel.value = currentVal;
+}
+
+function addNewCategory() {
+  let newCat = prompt("กรุณาตั้งชื่อหมวดหมู่ใหม่ (ตัวอย่าง: Chibi, Full CG)");
+  if(newCat && newCat.trim() !== "") {
+    let safeName = escapeHTML(newCat.trim()); 
+    let sel = document.getElementById("commCategory");
+    let opt = document.createElement("option");
+    opt.value = safeName; opt.innerText = safeName;
+    sel.appendChild(opt);
+    sel.value = safeName;
+  }
+}
+
+function editCategory(oldName, e) {
+  if(e) e.stopPropagation();
+  if(!isAdmin) return;
+  if(oldName === "General") return showToast("หมวดหมู่ General เป็นค่าเริ่มต้น ไม่สามารถแก้ไขชื่อได้ครับ", "error");
+  
+  let newName = prompt("✏️ แก้ไขชื่อหมวดหมู่\n(ผลงานทั้งหมดในหมวดนี้จะถูกเปลี่ยนชื่อตามโดยอัตโนมัติ):", oldName);
+  if(!newName || newName.trim() === "" || newName === oldName) return;
+  newName = escapeHTML(newName.trim()); 
+  
+  commissions.forEach(c => { if((c.category || 'General') === oldName) { c.category = newName; } });
+  
+  db.ref('priceCommissionData/commissions').set(commissions).then(() => { showToast("เปลี่ยนชื่อหมวดหมู่เรียบร้อยแล้ว!", "success"); });
+}
+
+async function deleteCategory(name, e) {
+  if(e) e.stopPropagation();
+  if(!isAdmin) return;
+  if(name === "General") return showToast("หมวดหมู่ General เป็นค่าเริ่มต้น ไม่สามารถลบได้ครับ", "error");
+  
+  if(confirm(`⚠️ ยืนยันการลบหมวดหมู่ "${name}" ?\n\nการลบนี้จะลบ 'ผลงานทุกชิ้น' ที่อยู่ในหมวดหมู่นี้ทิ้งทั้งหมด\n(และลบรูปภาพใน Storage ทิ้งเพื่อคืนพื้นที่ด้วย)`)){
+    let postsToDelete = commissions.filter(c => (c.category || 'General') === name);
+    showToast("กำลังเคลียร์พื้นที่ไฟล์ในหมวดหมู่นี้...", "success");
+    for(let p of postsToDelete) {
+        let mediaToDelete = [...(p.media || []), ...(p.example_media || [])];
+        for(let m of mediaToDelete) {
+            let url = getUrlFromMedia(m);
+            if(url && url.startsWith('http')) {
+                try { await storage.refFromURL(url).delete(); } catch(err) {}
+            }
+        }
+    }
+    
+    commissions = commissions.filter(c => (c.category || 'General') !== name);
+    await db.ref('priceCommissionData/commissions').set(commissions);
+    showToast("ลบหมวดหมู่และผลงานทั้งหมดเรียบร้อย!", "success");
+    if(currentCategory === name) { viewMode = 'preview'; currentCategory = ''; renderAll(); }
+  }
+}
+
+/* 🌟 ระบบจัดการ Modal เรียงลำดับหมวดหมู่ 🌟 */
+let tempCategoryOrder = [];
+
+function openCategoryOrderModal() {
+    if(!isAdmin) return;
+    tempCategoryOrder = getSortedCategories();
+    renderCategoryOrderList();
+    document.getElementById('categoryOrderModal').style.display = 'flex';
+}
+
+function closeCategoryOrderModal() { 
+    document.getElementById('categoryOrderModal').style.display = 'none'; 
+}
+
+function renderCategoryOrderList() {
+    let container = document.getElementById('categoryOrderList');
+    container.innerHTML = '';
+    tempCategoryOrder.forEach((cat, index) => {
+        let item = document.createElement('div');
+        item.className = 'file-preview-item';
+        item.innerHTML = `
+            <span style="flex:1; font-weight:bold;"><i class="fa-solid fa-folder"></i> ${cat}</span>
+            <div style="display:flex; gap:5px;">
+                <button type="button" class="btn-updown" onclick="moveCategory(${index}, -1)"><i class="fa-solid fa-arrow-up"></i></button>
+                <button type="button" class="btn-updown" onclick="moveCategory(${index}, 1)"><i class="fa-solid fa-arrow-down"></i></button>
+            </div>
+        `;
+        container.appendChild(item);
+    });
+}
+
+function moveCategory(index, dir) {
+    if(index + dir < 0 || index + dir >= tempCategoryOrder.length) return;
+    let temp = tempCategoryOrder[index];
+    tempCategoryOrder[index] = tempCategoryOrder[index + dir];
+    tempCategoryOrder[index + dir] = temp;
+    renderCategoryOrderList();
+}
+
+async function saveCategoryOrder() {
+    categoryOrder = [...tempCategoryOrder];
+    await db.ref('priceCommissionData/settings/categoryOrder').set(categoryOrder);
+    showToast("บันทึกการจัดเรียงสำเร็จ!", "success");
+    closeCategoryOrderModal();
+    updateCategoryDropdown();
+    renderAll();
+}
+
+function setViewMode(mode, category = '') { 
+    viewMode = mode; 
+    currentCategory = category; 
+    currentRenderLimit = 15; 
+    renderAll(); 
+}
+
+function getUrlFromMedia(file) { return typeof file === 'string' ? file : file.url; }
+function isMediaVideo(file) { 
+  if(typeof file === 'string') return file.startsWith('data:video') || file.match(/\.(mp4|webm|mov)(\?.*)?$/i);
+  return file.type === 'video';
+}
+
+function loadMoreItems() {
+    currentRenderLimit += 15;
+    renderAll();
+}
+
+function renderAll() {
+  let grid = document.getElementById("commGrid"); 
+  grid.innerHTML = "";
+  Object.values(slideIntervals).forEach(clearInterval); slideIntervals = {}; 
+
+  let categories = getSortedCategories();
+  
+  let currentSelectionText = viewMode === 'preview' ? '<i class="fa-solid fa-layer-group"></i> หน้าหลักรวมอัลบั้ม' : `<i class="fa-solid fa-folder-open"></i> ${currentCategory}`;
+  
+  let tabsHtml = `
+  <div class="custom-dropdown">
+      <button class="tab-btn active" id="filterDropdownBtn" onclick="toggleFilterDropdown(event)">
+          ${currentSelectionText} <i class="fa-solid fa-chevron-down" style="margin-left: 5px; font-size: 12px;"></i>
+      </button>
+      <div class="dropdown-list" id="filterDropdownList">
+          <button class="tab-btn ${viewMode === 'preview' ? 'active' : ''}" onclick="setViewMode('preview'); toggleFilterDropdown(event);"><i class="fa-solid fa-layer-group"></i> หน้าหลักรวมอัลบั้ม</button>
+  `;
+
+  categories.forEach(cat => {
+    let active = (viewMode === 'category' && currentCategory === cat) ? 'active' : '';
+    tabsHtml += `<button class="tab-btn ${active}" onclick="setViewMode('category', '${cat}'); toggleFilterDropdown(event);"><i class="fa-solid fa-folder-open" style="text-shadow: 0px 1px 2px rgba(0,0,0,0.2);"></i> ${cat}</button>`;
+  });
+
+  tabsHtml += `</div></div>`;
+  document.getElementById("filterTabs").innerHTML = tabsHtml;
+
+  if (viewMode === 'preview') {
+    grid.className = "comm-container album-mode";
+    categories.forEach(cat => {
+      let albumPosts = commissions.filter(c => (c.category || 'General') === cat);
+      let firstCreatedPost = [...albumPosts].sort((a,b) => a.id - b.id)[0]; 
+      
+      // 🌟 ระบบเช็กปก: ดึงปกที่ตั้งไว้เองก่อน ถ้าไม่มีค่อยดึงรูปจากโพสต์แรก 🌟
+        let customCovers = JSON.parse(localStorage.getItem('categoryCustomCovers')) || {};
+        let coverSrc = "https://via.placeholder.com/400x300?text=No+Image";
+        let isVideo = false;
+
+        if (customCovers[cat]) {
+            coverSrc = customCovers[cat];
+            isVideo = coverSrc.match(/\.(mp4|webm)$/i) !== null;
+        } else if (firstCreatedPost && firstCreatedPost.media && firstCreatedPost.media.length > 0) {
+            let file = firstCreatedPost.media[0];
+            coverSrc = getUrlFromMedia(file); 
+            isVideo = isMediaVideo(file);
+        }
+      
+      let coverHtml = isVideo ? `<video src="${coverSrc}" muted loop autoplay playsinline></video>` : `<img src="${coverSrc}">`;
+
+      let adminActions = (isAdmin) ? `
+        <div class="admin-album-actions">
+          <button onclick="editCategoryCover('${cat}', event)" title="แก้ไขรูปปกอัลบั้ม"><i class="fa-solid fa-image"></i></button>
+          <button onclick="editCategory('${cat}', event)" title="แก้ไขชื่ออัลบั้ม"><i class="fa-solid fa-pen"></i></button>
+          ${cat !== 'General' ? `<button onclick="deleteCategory('${cat}', event)" title="ลบอัลบั้มนี้ทิ้ง" style="color:crimson;"><i class="fa-solid fa-trash"></i></button>` : ''}
+        </div>
+      ` : "";
+
+      grid.innerHTML += `
+        <div class="album-card" onclick="setViewMode('category', '${cat}')">
+          ${adminActions}
+          <div class="album-cover">
+            ${coverHtml}
+            <div class="album-overlay">
+              <div class="album-title"><i class="fa-solid fa-book-bookmark"></i> ${cat}</div>
+            </div>
+            <div class="album-count">${albumPosts.length} รายการ</div>
+          </div>
+        </div>
+      `;
+    });
+  } else {
+    grid.className = "comm-container feed-mode";
+    let itemsToRender = commissions.filter(c => (c.category || 'General') === currentCategory);
+    
+    let paginatedItems = itemsToRender.slice(0, currentRenderLimit);
+
+    if(itemsToRender.length === 0) {
+        grid.innerHTML = "<p style='text-align:center; color:#888;'>ยังไม่มีคอมมิชชั่นในหมวดหมู่นี้</p>";
+    }
+
+    paginatedItems.forEach((c) => {
+      let imagesHtml = (c.media || []).map(file => {
+        let url = getUrlFromMedia(file);
+        return isMediaVideo(file) ? `<video src="${url}" autoplay muted loop playsinline></video>` : `<img src="${url}">`;
+      }).join('');
+
+      let adminTools = isAdmin ? `
+        <div class="admin-card-actions">
+          <button onclick="copyCommission(${c.id}); event.stopPropagation();" title="คัดลอก"><i class="fa-regular fa-copy"></i></button>
+          <button onclick="editCommission(${c.id}); event.stopPropagation();"><i class="fa-solid fa-pen"></i></button>
+          <button onclick="deleteCommission(${c.id}); event.stopPropagation();" style="color:crimson;"><i class="fa-solid fa-trash"></i></button>
+        </div>` : "";
+
+      let statusClass = c.status === "open" ? "open" : "close";
+      let statusText = c.status === "open" ? "OPEN" : "CLOSE";
+
+      let autoPlayBtn = "";
+      if((c.media || []).length > 1) {
+        if(autoPlayStates[c.id] === undefined) autoPlayStates[c.id] = true;
+        let icon = autoPlayStates[c.id] ? "fa-pause" : "fa-play";
+        autoPlayBtn = `<button class="btn-autoplay" onclick="toggleAutoPlay(${c.id}); event.stopPropagation();" id="autoBtn-${c.id}"><i class="fa-solid ${icon}"></i></button>`;
+      }
+
+      grid.innerHTML += `
+        <div class="comm-item">
+          ${adminTools}
+          <div class="comm-info-box" style="margin-bottom: -5px; z-index: 1;">
+            <div class="comm-text">
+              <h2>COMMISSION</h2>
+              <h3>${c.title} <span style="font-size:14px; font-weight:normal; background:var(--bg-color-1); padding:3px 10px; border-radius:20px; color:var(--text-color); border: 1px solid var(--border-light, #ddd);">${c.category || 'General'}</span></h3>
+            </div>
+            
+            <div class="comm-actions" style="min-width: 200px;">
+              <button class="btn-black" style="width: 100%; padding: 15px 25px; border-radius: 30px; font-size: 1rem; display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer;" onclick="openView(${c.id})">
+                <i class="fa-solid fa-magnifying-glass-plus"></i> ดูรายละเอียดและราคา
+              </button>
+            </div>
+          </div>
+          <div class="comm-slider-box" onclick="openView(${c.id})">
+            ${autoPlayBtn}
+            <div class="slide-track" id="track-${c.id}">${imagesHtml}</div>
+            ${(c.media || []).length > 1 ? `
+            <div class="slide-nav">
+              <button onclick="moveSlide(${c.id}, -1); event.stopPropagation();"><i class="fa-solid fa-chevron-left"></i></button>
+              <button onclick="moveSlide(${c.id}, 1); event.stopPropagation();"><i class="fa-solid fa-chevron-right"></i></button>
+            </div>` : ''}
+            <div class="status-dot ${statusClass}"></div>
+          </div>
+          
+        </div>
+      `;
+      if((c.media || []).length > 1 && autoPlayStates[c.id]) {
+          c.currentSlide = 0;
+          slideIntervals[c.id] = setInterval(() => { moveSlide(c.id, 1); }, 3500); 
+      }
+    });
+
+    if(itemsToRender.length > currentRenderLimit) {
+        grid.innerHTML += `<button class="btn-load-more" onclick="loadMoreItems()"><i class="fa-solid fa-chevron-down"></i> ดูเพิ่มเติม</button>`;
+    }
+  }
+}
+
+async function uploadFileToStorage(file, folderPath) {
+  const fileRef = storage.ref().child(`${folderPath}/${Date.now()}_${file.name}`);
+  await fileRef.put(file);
+  return await fileRef.getDownloadURL();
+}
+
+function handleFilesWithMemory(inputElement, storeKey, maxFiles) {
+  if(!isAdmin) return;
+  if (!fileStores[storeKey]) fileStores[storeKey] = new DataTransfer();
+  const dt = fileStores[storeKey];
+  for (let file of inputElement.files) {
+    if (dt.items.length < maxFiles) {
+      let exists = false; for(let i=0; i<dt.files.length; i++) { if(dt.files[i].name === file.name) exists = true; }
+      if(!exists) dt.items.add(file);
+    } else { showToast(`ลิมิตสูงสุด ${maxFiles} ไฟล์`, "error"); break; }
+  }
+  inputElement.files = dt.files; renderFilePreview(storeKey);
+}
+
+function renderFilePreview(storeKey) {
+  const previewDiv = document.getElementById(`preview-${storeKey}`); previewDiv.innerHTML = '';
+  if(!fileStores[storeKey]) return;
+  for (let i = 0; i < fileStores[storeKey].files.length; i++) {
+    const file = fileStores[storeKey].files[i]; const isImage = file.type.startsWith('image');
+    const item = document.createElement('div'); item.className = 'file-preview-item';
+    item.innerHTML = `
+      <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><i class="fa-solid fa-file"></i> ${file.name}</span>
+      <div class="btn-grp" style="display:flex; gap:5px;">
+        <button type="button" class="btn-updown" onclick="moveFile('${storeKey}', ${i}, -1)"><i class="fa-solid fa-arrow-up"></i></button>
+        <button type="button" class="btn-updown" onclick="moveFile('${storeKey}', ${i}, 1)"><i class="fa-solid fa-arrow-down"></i></button>
+        ${isImage ? `<button type="button" class="btn-crop-small" onclick="triggerCropPreview('${storeKey}', ${i})" title="ซูมและครอป (Crop)"><i class="fa-solid fa-crop"></i></button>` : ''}
+        <button type="button" class="btn-del-small" onclick="removeFile('${storeKey}', ${i})"><i class="fa-solid fa-xmark"></i></button>
+      </div>`;
+    previewDiv.appendChild(item);
+  }
+}
+
+function moveFile(storeKey, index, direction) {
+    if(!isAdmin) return; let dt = fileStores[storeKey]; if(index + direction < 0 || index + direction >= dt.files.length) return;
+    let filesArray = Array.from(dt.files); let temp = filesArray[index]; filesArray[index] = filesArray[index + direction]; filesArray[index + direction] = temp;
+    let newDt = new DataTransfer(); for(let f of filesArray) newDt.items.add(f); fileStores[storeKey] = newDt; renderFilePreview(storeKey);
+}
+
+function removeFile(storeKey, index) {
+  if(!isAdmin) return; const dt = fileStores[storeKey]; const newDt = new DataTransfer();
+  for (let i = 0; i < dt.files.length; i++) { if (i !== index) newDt.items.add(dt.files[i]); }
+  fileStores[storeKey] = newDt; renderFilePreview(storeKey); 
+  if(storeKey === 'mainStore') document.getElementById('commFiles').value = '';
+  if(storeKey === 'exampleStore') document.getElementById('commExampleFiles').value = '';
+  if(storeKey === 'bgStore') document.getElementById('bgStore').value = '';
+}
+
+function renderExistingMedia(type) {
+    let container = document.getElementById(type === 'main' ? 'existingMainMedia' : 'existingExampleMedia');
+    let arr = type === 'main' ? existingMainMedia : existingExampleMedia;
+    
+    if(arr.length === 0) { container.style.display = 'none'; return; }
+    container.style.display = 'flex';
+    container.innerHTML = `<span style="font-size:12px; font-weight:bold; color:var(--text-color); margin-bottom:10px; display:block;">ไฟล์เดิมในระบบ (กดเรียงลำดับได้):</span>`;
+    
+    arr.forEach((file, index) => {
+        let url = getUrlFromMedia(file); // ดึงลิงก์ไฟล์
+        let isVideo = isMediaVideo(file); // เช็กว่าเป็นวิดีโอไหม
+        
+        let previewHtml = isVideo 
+            ? `<video src="${url}" style="width:40px; height:40px; object-fit:cover; border-radius:5px; background:#000;"></video>` 
+            : `<img src="${url}" style="width:40px; height:40px; object-fit:cover; border-radius:5px; background:#eee;">`;
+
+        let item = document.createElement('div'); 
+        item.className = 'file-preview-item';
+        item.style.display = 'flex';
+        item.style.alignItems = 'center';
+        item.style.gap = '10px';
+        item.style.marginBottom = '8px';
+        
+        item.innerHTML = `
+            ${previewHtml} <span style="flex:1; font-size:13px; font-weight:500;">
+                ลำดับที่ ${index + 1} ${index === 0 ? '<small style="color:var(--accent-color); opacity:0.7;">(หน้าปก)</small>' : ''}
+            </span>
+            <div style="display:flex; gap:4px;">
+                <button type="button" class="btn-updown" onclick="moveExistingMedia('${type}', ${index}, -1)" title="เลื่อนขึ้น">
+                    <i class="fa-solid fa-arrow-up"></i>
+                </button>
+                <button type="button" class="btn-updown" onclick="moveExistingMedia('${type}', ${index}, 1)" title="เลื่อนลง">
+                    <i class="fa-solid fa-arrow-down"></i>
+                </button>
+                <button type="button" class="btn-del-small" onclick="removeExistingMedia('${type}', ${index})">
+                    <i class="fa-solid fa-trash-can"></i>
+                </button>
+            </div>
+        `;
+        container.appendChild(item);
+    });
+}
+function moveExistingMedia(type, index, direction) {
+    let arr = (type === 'main') ? existingMainMedia : existingExampleMedia;
+    
+    // กันเลื่อนหลุดขอบ
+    if (index + direction < 0 || index + direction >= arr.length) return;
+    
+    // สลับตำแหน่งในอาเรย์
+    let temp = arr[index];
+    arr[index] = arr[index + direction];
+    arr[index + direction] = temp;
+    
+    // สั่งวาดรายการใหม่บนหน้าจอ
+    renderExistingMedia(type);
+}
+
+async function removeExistingMedia(type, index) {
+    if(!confirm("ต้องการลบสื่อเดิมนี้ใช่หรือไม่? (ไฟล์จะถูกลบออกจากคลังข้อมูลทันที)")) return;
+    
+    // 1. ดึงข้อมูลไฟล์ที่จะลบ
+    let targetArr = type === 'main' ? existingMainMedia : existingExampleMedia;
+    let fileToDelete = targetArr[index];
+    let url = getUrlFromMedia(fileToDelete);
+
+    // 2. สั่งลบ "ถึงราก" ใน Storage ก่อน
+    if (url && url.startsWith('http')) {
+        try {
+            showToast("กำลังลบไฟล์ออกจากคลัง...", "success");
+            await storage.refFromURL(url).delete();
+        } catch (err) {
+            console.log("ไม่พบไฟล์ใน Storage หรือถูกลบไปแล้ว:", err);
+        }
+    }
+
+    // 3. ลบออกจากรายการในหน้าเว็บ
+    if(type === 'main') { existingMainMedia.splice(index, 1); } 
+    else { existingExampleMedia.splice(index, 1); }
+    
+    renderExistingMedia(type);
+    showToast("ลบไฟล์จากคลังรียบร้อย!", "success");
+}
+
+let currentCropper = null;
+let cropperCallback = null;
+
+function triggerCropPreview(storeKey, index) {
+    if(!isAdmin) return; let dt = fileStores[storeKey]; if(!dt || !dt.files[index]) return; let file = dt.files[index];
+    let aspectRatio = storeKey === 'bgStore' ? NaN : NaN;
+    openCropperModalObj(file, aspectRatio, (croppedFile) => {
+        let newDt = new DataTransfer(); for(let i = 0; i < dt.files.length; i++) { if(i === index) { newDt.items.add(croppedFile); } else { newDt.items.add(dt.files[i]); } }
+        fileStores[storeKey] = newDt; renderFilePreview(storeKey); showToast("ครอปรูปภาพสำเร็จ!");
+    });
+}
+
+function openCropperModalObj(file, aspectRatio, callback) {
+    let reader = new FileReader();
+    reader.onload = function(e) {
+        document.getElementById('cropperImage').src = e.target.result;
+        document.getElementById('cropperModal').style.display = 'flex';
+        cropperCallback = callback;
+        
+        if (currentCropper) currentCropper.destroy();
+        currentCropper = new Cropper(document.getElementById('cropperImage'), {
+            aspectRatio: aspectRatio, viewMode: 1, autoCropArea: 1, preview: '.realtime-preview',
+        });
+    };
+    reader.readAsDataURL(file);
+}
+
+function cropperZoom(ratio) { if(currentCropper) currentCropper.zoom(ratio); }
+function closeCropperModal() { document.getElementById('cropperModal').style.display = 'none'; if (currentCropper) { currentCropper.destroy(); currentCropper = null; } }
+
+function confirmCrop(btn) {
+    if (!currentCropper) return;
+    setBtnLoading(btn, true);
+    showToast("กำลังประมวลผลและบีบอัดรูปภาพ...", "success");
+
+    currentCropper.getCroppedCanvas({ 
+        maxWidth: 1600, maxHeight: 1600, 
+        imageSmoothingEnabled: true, imageSmoothingQuality: 'high'
+    }).toBlob((blob) => {
+        // 👇 เปลี่ยน .jpg เป็น .png และ image/jpeg เป็น image/png 👇
+        let croppedFile = new File([blob], `optimized_${Date.now()}.png`, { type: 'image/png' });
+        setBtnLoading(btn, false);
+        closeCropperModal();
+        if (cropperCallback) cropperCallback(croppedFile);
+    }, 'image/png'); // 👈 เปลี่ยนเป็น 'image/png' และเอาตัวเลข 0.85 ออกค่ะ
+}
+
+async function uploadSticker(input) {
+    if(!isAdmin || !input.files[0]) return; showToast("กำลังอัปโหลดสติกเกอร์...");
+    let url = await uploadFileToStorage(input.files[0], 'stickers');
+    globalStickers.push({url: url, x: window.innerWidth / 2 - 75, y: 300, width: 150, id: Date.now()});
+    await db.ref('priceCommissionData/settings/stickers').set(globalStickers);
+    showToast("เพิ่มสติกเกอร์สำเร็จ เริ่มลากวางได้เลย"); input.value = '';
+}
+
+function renderStickersOnPage() {
+    let layer = document.getElementById('stickerLayer'); layer.innerHTML = '';
+    globalStickers.forEach((s, index) => {
+        let img = document.createElement('img'); img.src = s.url; img.className = 'diary-sticker';
+        img.style.left = (s.x || 50) + 'px'; img.style.top = (s.y || 50) + 'px'; img.style.width = (s.width || 150) + 'px';
+        if(isAdmin) {
+            img.style.cursor = 'grab';
+            img.onmousedown = function(e) {
+                e.preventDefault(); 
+                let shiftX = e.clientX - img.getBoundingClientRect().left; let shiftY = e.clientY - img.getBoundingClientRect().top;
+                img.style.cursor = 'grabbing';
+                function moveAt(pageX, pageY) { img.style.left = pageX - shiftX + 'px'; img.style.top = pageY - shiftY + 'px'; }
+                function onMouseMove(e) { moveAt(e.pageX, e.pageY); } document.addEventListener('mousemove', onMouseMove);
+                function onMouseUp() { document.removeEventListener('mousemove', onMouseMove); document.removeEventListener('mouseup', onMouseUp); img.style.cursor = 'grab'; s.x = parseInt(img.style.left); s.y = parseInt(img.style.top); db.ref('priceCommissionData/settings/stickers').set(globalStickers); }
+                document.addEventListener('mouseup', onMouseUp);
+            };
+            img.addEventListener('touchstart', function(e) {
+                if(e.touches.length > 1) return; let touch = e.touches[0];
+                let shiftX = touch.clientX - img.getBoundingClientRect().left; let shiftY = touch.clientY - img.getBoundingClientRect().top;
+                function moveAt(pageX, pageY) { img.style.left = pageX - shiftX + 'px'; img.style.top = pageY - shiftY + 'px'; }
+                function onTouchMove(e) { e.preventDefault(); moveAt(e.touches[0].pageX, e.touches[0].pageY); } document.addEventListener('touchmove', onTouchMove, {passive: false});
+                function onTouchEnd() { document.removeEventListener('touchmove', onTouchMove); document.removeEventListener('touchend', onTouchEnd); s.x = parseInt(img.style.left); s.y = parseInt(img.style.top); db.ref('priceCommissionData/settings/stickers').set(globalStickers); }
+                document.addEventListener('touchend', onTouchEnd);
+            }, {passive: false});
+
+            img.ondragstart = function() { return false; }; 
+            img.onwheel = function(e) {
+                e.preventDefault(); let currentWidth = parseInt(img.style.width || 150);
+                if(e.deltaY < 0) { currentWidth += 15; } else { currentWidth -= 15; } 
+                if(currentWidth < 30) currentWidth = 30; if(currentWidth > 600) currentWidth = 600; 
+                img.style.width = currentWidth + 'px'; clearTimeout(img.resizeTimer);
+                img.resizeTimer = setTimeout(() => { s.width = currentWidth; db.ref('priceCommissionData/settings/stickers').set(globalStickers); }, 500);
+            };
+        }
+        layer.appendChild(img);
+    });
+}
+
+function renderStickerAdmin() {
+    if(!isAdmin) return;
+    let list = document.getElementById('stickerListAdmin'); list.innerHTML = '';
+    globalStickers.forEach((s, index) => {
+        list.innerHTML += `<div style="display:flex; justify-content:space-between; align-items:center; background:var(--bg-color-1); padding:5px 10px; margin-bottom:5px; border-radius:8px; border:1px solid var(--border-light, #ddd);"><img src="${s.url}" style="height:35px; border-radius:5px;"> <button style="background:crimson; color:white; border-radius:5px; border:none; padding:4px 8px; font-size:12px; cursor:pointer;" onclick="deleteSticker(${index})"><i class="fa-solid fa-trash"></i> ลบ</button></div>`;
+    });
+}
+function deleteSticker(i) { globalStickers.splice(i, 1); db.ref('priceCommissionData/settings/stickers').set(globalStickers); showToast("ลบสติกเกอร์แล้ว"); }
+
+function toggleAutoPlay(id) {
+    autoPlayStates[id] = !autoPlayStates[id];
+    let btn = document.getElementById(`autoBtn-${id}`);
+    if(autoPlayStates[id]) {
+        btn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+        slideIntervals[id] = setInterval(() => { moveSlide(id, 1); }, 3500);
+    } else {
+        btn.innerHTML = '<i class="fa-solid fa-play"></i>';
+        clearInterval(slideIntervals[id]);
+    }
+}
+function moveSlide(id, step) {
+    let item = commissions.find(x => x.id === id);
+    if(!item || (item.media || []).length <= 1) return;
+    if(item.currentSlide === undefined) item.currentSlide = 0;
+    item.currentSlide += step;
+    if(item.currentSlide >= item.media.length) item.currentSlide = 0;
+    if(item.currentSlide < 0) item.currentSlide = item.media.length - 1;
+    document.getElementById(`track-${id}`).style.transform = `translateX(-${item.currentSlide * 100}%)`;
+}
+
+/* ================= CRUD ACTIONS (ปรับให้ดึงข้อมูลจาก WYSIWYG Editor) ================= */
+async function saveCommission() {
+  if(!isAdmin) return;
+  let btn = document.getElementById("btnSaveComm");
+  
+  let id = document.getElementById("editId").value;
+  let category = document.getElementById("commCategory").value || "General";
+  let title = escapeHTML(document.getElementById("commTitle").value.trim());
+  let duration = escapeHTML(document.getElementById("commDuration").value.trim());
+  let terms_link = escapeHTML(document.getElementById("commTermsLink").value.trim());
+  let status = document.getElementById("commStatus").value;
+
+  // 🌟 ดึงข้อมูลจาก Quill Editor 🌟
+  let desc = quillDesc.root.innerHTML; if(desc === '<p><br></p>') desc = '';
+  let price_commercial = quillPriceComm.root.innerHTML; if(price_commercial === '<p><br></p>') price_commercial = '';
+  let price_personal = quillPricePers.root.innerHTML; if(price_personal === '<p><br></p>') price_personal = '';
+  let price_extras = quillPriceExtra.root.innerHTML; if(price_extras === '<p><br></p>') price_extras = '';
+
+  if(!title) return showToast("กรุณาใส่ชื่อหัวข้อ", "error");
+  
+  let mainFiles = fileStores['mainStore'] ? fileStores['mainStore'].files : [];
+  if(existingMainMedia.length === 0 && mainFiles.length === 0) {
+      return showToast("กรุณาเลือกรูปภาพปกหลักอย่างน้อย 1 รูปครับ!", "error");
+  }
+
+  setBtnLoading(btn, true);
+  showToast("กำลังบันทึกข้อมูลและอัปโหลดไฟล์...", "success");
+
+  try {
+      let finalMainMedia = [...existingMainMedia];
+      for(let f of mainFiles) {
+          let type = f.type.startsWith('video') ? 'video' : 'image';
+          let url = await uploadFileToStorage(f, 'commission_media');
+          finalMainMedia.push({url: url, type: type});
+      }
+
+      let exampleFiles = fileStores['exampleStore'] ? fileStores['exampleStore'].files : [];
+      let finalExampleMedia = [...existingExampleMedia];
+      for(let f of exampleFiles) {
+          let type = f.type.startsWith('video') ? 'video' : 'image';
+          let url = await uploadFileToStorage(f, 'commission_example');
+          finalExampleMedia.push({url: url, type: type});
+      }
+
+      let newData = {
+        id: id ? Number(id) : Date.now(),
+        category, title, desc, status, price_commercial, price_personal, price_extras,
+        duration, terms_link, media: finalMainMedia, example_media: finalExampleMedia
+      };
+
+      if(id) {
+        let idx = commissions.findIndex(x => x.id == id);
+        commissions[idx] = newData;
+      } else {
+        commissions.unshift(newData); 
+      }
+
+      await db.ref('priceCommissionData/commissions').set(commissions);
+      showToast("บันทึกข้อมูลคอมมิชชั่นเรียบร้อย!", "success");
+      closeModal();
+  } catch (error) {
+      showToast("เกิดข้อผิดพลาดในการบันทึก", "error");
+      console.error(error);
+  }
+  
+  setBtnLoading(btn, false);
+}
+
+function editCommission(id) {
+  let c = commissions.find(x => x.id === id);
+  if(!c) return;
+  document.getElementById("editId").value = c.id;
+  
+  let sel = document.getElementById("commCategory");
+  if(sel && c.category) sel.value = c.category;
+
+  document.getElementById("commTitle").value = c.title || "";
+  document.getElementById("commDuration").value = c.duration || "";
+  document.getElementById("commTermsLink").value = c.terms_link || "";
+  document.getElementById("commStatus").value = c.status || "open";
+  
+  // 🌟 ป้อนข้อมูลเก่าใส่ลงไปใน Quill Editor 🌟
+  quillDesc.root.innerHTML = c.desc || "";
+  quillPriceComm.root.innerHTML = c.price_commercial || "";
+  quillPricePers.root.innerHTML = c.price_personal || "";
+  quillPriceExtra.root.innerHTML = c.price_extras || "";
+  
+  existingMainMedia = c.media ? [...c.media] : [];
+  existingExampleMedia = c.example_media ? [...c.example_media] : [];
+  
+  fileStores['mainStore'] = new DataTransfer();
+  fileStores['exampleStore'] = new DataTransfer();
+  renderFilePreview('mainStore');
+  renderFilePreview('exampleStore');
+  document.getElementById('commFiles').value = '';
+  document.getElementById('commExampleFiles').value = '';
+
+  renderExistingMedia('main');
+  renderExistingMedia('example');
+
+  document.getElementById("modal").style.display = "flex";
+}
+
+async function deleteCommission(id) {
+  if(confirm("ต้องการลบคอมมิชชั่นรายการนี้ใช่หรือไม่?\n(ระบบจะตามไปลบรูปภาพทั้งหมดในคลังเก็บข้อมูลทิ้งให้ด้วย เพื่อคืนพื้นที่ว่างให้เว็บครับ)")){
+    let c = commissions.find(x => x.id === id);
+    if(c) {
+        showToast("กำลังเคลียร์พื้นที่ไฟล์ในระบบ...", "success");
+        let mediaToDelete = [...(c.media || []), ...(c.example_media || [])];
+        for(let m of mediaToDelete) {
+            let url = getUrlFromMedia(m);
+            if (url && url.startsWith('http')) {
+                try { await storage.refFromURL(url).delete(); } catch(err) {}
+            }
+        }
+    }
+    
+    commissions = commissions.filter(x => x.id !== id);
+    await db.ref('priceCommissionData/commissions').set(commissions);
+    showToast("ลบรายการและคืนพื้นที่เก็บข้อมูลเรียบร้อยแล้ว", "success");
+  }
+}
+
+function copyCommission(id) {
+  let original = commissions.find(x => x.id === id);
+  if(!original) return;
+  let newCopy = { ...original, id: Date.now(), title: original.title + " (Copy)", currentSlide: 0 };
+  commissions.unshift(newCopy);
+  db.ref('priceCommissionData/commissions').set(commissions).then(() => {
+      showToast("คัดลอกข้อมูลเรียบร้อยแล้ว!", "success");
+  });
+}
+
+function openModal() {
+  if(!isAdmin) return showToast("Admin เท่านั้น", "error");
+  document.getElementById("editId").value = "";
+  
+  let sel = document.getElementById("commCategory");
+  if(sel && sel.options.length > 0) sel.selectedIndex = 0;
+
+  document.getElementById("commTitle").value = "";
+  document.getElementById("commDuration").value = "";
+  document.getElementById("commTermsLink").value = "";
+  document.getElementById("commStatus").value = "open";
+  
+  // 🌟 ล้างข้อมูลใน Quill Editor 🌟
+  quillDesc.root.innerHTML = "";
+  quillPriceComm.root.innerHTML = "";
+  quillPricePers.root.innerHTML = "";
+  quillPriceExtra.root.innerHTML = "";
+  
+  existingMainMedia = [];
+  existingExampleMedia = [];
+  fileStores['mainStore'] = new DataTransfer();
+  fileStores['exampleStore'] = new DataTransfer();
+  renderFilePreview('mainStore');
+  renderFilePreview('exampleStore');
+  document.getElementById('commFiles').value = '';
+  document.getElementById('commExampleFiles').value = '';
+  renderExistingMedia('main');
+  renderExistingMedia('example');
+
+  document.getElementById("modal").style.display = "flex";
+}
+
+function closeModal() { document.getElementById("modal").style.display = "none"; }
+
+function renderGallery(mediaArray, titleIcon, titleText) {
+  if(!mediaArray || mediaArray.length === 0) return "";
+  let items = mediaArray.map(file => {
+      let url = getUrlFromMedia(file);
+      let isVideo = isMediaVideo(file);
+      if(isVideo) {
+          return `<div class="media-wrapper" onclick="openLightbox('${url}', 'video')"><video src="${url}" muted loop></video><div class="play-icon-overlay"><i class="fa-solid fa-circle-play"></i></div></div>`;
+      } else {
+          return `<div class="media-wrapper" onclick="openLightbox('${url}', 'image')"><img src="${url}"></div>`;
+      }
+  }).join('');
+  return `<hr style="border:none; border-top:1px solid var(--border-light, #ddd); margin: 25px 0 15px;"><h4 style="margin:0 0 10px; color:var(--text-color);"><i class="${titleIcon}"></i> ${titleText}</h4><div class="example-gallery">${items}</div>`;
+}
+
+function openView(id) {
+    let c = commissions.find(x => x.id === id);
+    if(!c) return;
+
+    // 🌟 1. สร้างส่วนของ Gallery และแทรกแคนวาสน้องแมวเข้าไปข้างในเลย
+    let previewGalleryHtml = "";
+    if (c.media && c.media.length > 0) {
+        let items = c.media.map(file => {
+            let url = typeof file === 'string' ? file : file.url;
+            let isVideo = typeof file === 'string' ? (file.match(/\.(mp4|webm|mov)/i)) : (file.type === 'video');
+            if(isVideo) {
+                return `<div class="media-wrapper" onclick="openLightbox('${url}', 'video')"><video src="${url}" muted loop></video><div class="play-icon-overlay"><i class="fa-solid fa-circle-play"></i></div></div>`;
+            } else {
+                return `<div class="media-wrapper" onclick="openLightbox('${url}', 'image')"><img src="${url}"></div>`;
+            }
+        }).join('');
+
+        // ถ้าเป็นงาน Rigging ให้แทรกน้องแมวไว้เป็นรูปแรกของแกลเลอรี่
+        let l2dCanvasHtml = "";
+        if (c.category === "Rigging") {
+            l2dCanvasHtml = `
+                <div id="live2d-container" style="width: 100%; grid-column: 1 / -1; margin-bottom: 15px;">
+                    <canvas id="live2d-canvas" style="width: 100%; max-width: 600px; height: 450px; background: rgba(0,0,0,0.03); border-radius: 20px; display: block; margin: 0 auto;"></canvas>
+                </div>`;
+        }
+
+        previewGalleryHtml = `
+            <hr style="border:none; border-top:1px solid var(--border-light, #ddd); margin: 25px 0 15px;">
+            <h4 style="margin:0 0 10px; color:var(--text-color);"><i class="fa-solid fa-images"></i> ภาพพรีวิวหลัก</h4>
+            <div class="example-gallery">
+                ${l2dCanvasHtml}
+                ${items}
+            </div>`;
+    }
+
+    // 🌟 2. แสดงข้อมูลทั้งหมดลงในหน้าต่าง
+    document.getElementById("viewContent").innerHTML = `
+        <div class="detail-header">
+            <h2 style="margin-top:0; color:var(--text-color);">${c.title}</h2>
+            <span class="detail-status ${c.status}">${c.status === 'open' ? 'OPEN' : 'CLOSE'}</span>
+        </div>
+        <div style="color:var(--accent-color); line-height: 1.6; margin-bottom: 20px;" class="ql-editor">${c.desc}</div>
+        ${previewGalleryHtml}
+    `;
+
+    document.getElementById("viewModal").style.display = "flex";
+
+    // 🌟 3. สั่งโหลดโมเดลน้องแมวทันทีหลังจากวาดหน้าจอเสร็จ
+    if (c.category === "Rigging") {
+        loadLive2DModel('./pinkcat.4096/pinkcat.model3.json');
+    } else {
+        // หากไม่ใช่หมวด Rigging ให้ซ่อนจอ Live2D และหยุดการทำงาน
+        const l2dContainer = document.getElementById('live2d-container');
+        if (l2dContainer) l2dContainer.style.display = 'none';
+        if (currentLive2DApp) {
+            currentLive2DApp.destroy(false);
+            currentLive2DApp = null;
+        }
+    }
+
+    let statusText = c.status === "open" ? "OPEN รับงาน" : "CLOSE ปิดรับงานชั่วคราว";
+    let htmlComm = c.price_commercial ? `<div class="price-section"><h4><i class="fa-solid fa-briefcase"></i> ราคาเชิงพาณิชย์</h4><div class="ql-editor" style="padding:0;">${c.price_commercial}</div></div>` : "";
+    let htmlPers = c.price_personal ? `<div class="price-section"><h4><i class="fa-solid fa-user"></i> ราคาส่วนตัว</h4><div class="ql-editor" style="padding:0;">${c.price_personal}</div></div>` : "";
+    let htmlExtra = c.price_extras ? `<div class="price-section"><h4><i class="fa-solid fa-plus-circle"></i> ราคาเพิ่มอื่นๆ</h4><div class="ql-editor" style="padding:0;">${c.price_extras}</div></div>` : "";
+    let htmlDuration = c.duration ? `<div class="price-section"><h4><i class="fa-solid fa-clock-rotate-left"></i> ระยะเวลาการทำงาน</h4><p>${c.duration.replace(/\n/g, '<br>')}</p></div>` : "";
+    let linkUrl = c.terms_link ? c.terms_link : "#"; 
+    let linkTarget = c.terms_link ? 'target="_blank"' : '';
+    let htmlLinkBtn = c.terms_link ? `<a href="${linkUrl}" class="btn-terms" ${linkTarget}><i class="fa-solid fa-file-contract"></i> อ่านรายละเอียดก่อนจ้างงาน</a>` : "";
+
+    let previewGallery = renderGallery(c.media, "fa-solid fa-images", "ภาพพรีวิวหลัก");
+    let extraGallery = renderGallery(c.example_media, "fa-regular fa-image", "ภาพตัวอย่างเพิ่มเติม");
+
+    document.getElementById("viewContent").innerHTML = `
+        <div class="detail-header">
+            <h2 style="margin-top:0; color:var(--text-color);">${c.title}</h2>
+            <span class="detail-status ${c.status}">${statusText}</span>
+        </div>
+        <div style="color:var(--accent-color); line-height: 1.6; margin-bottom: 20px;" class="ql-editor">${c.desc}</div>
+        ${htmlComm} ${htmlPers} ${htmlExtra} ${htmlDuration} ${htmlLinkBtn}
+        ${previewGallery} ${extraGallery}
+    `;
+    document.getElementById("viewModal").style.display = "flex";
+}
+function closeView() { document.getElementById("viewModal").style.display = "none"; }
+
+function openLightbox(src, type) {
+  let container = document.getElementById('lightboxContainer');
+  if (type === 'video') { 
+      container.innerHTML = `<div class="lightbox-wrapper"><video class="lightbox-content" src="${src}" controls autoplay loop></video></div>`; 
+  } else { 
+      container.innerHTML = `<div class="lightbox-wrapper"><img class="lightbox-content" src="${src}"></div>`; 
+  }
+  document.getElementById('lightboxModal').style.display = 'flex';
+}
+function closeLightbox() {
+  document.getElementById('lightboxModal').style.display = 'none';
+  document.getElementById('lightboxContainer').innerHTML = ''; 
+}
+
+updateAdminUI();
+/* ================= 🌟 ข้อมูลเมนูข้อตกลง & ขั้นตอน 🌟 ================= */
+const textTOS = `
+    <b>1. ลิขสิทธิ์ภาพวาดและการใช้งาน</b><br>
+    - ลิขสิทธิ์ผลงานยังคงเป็นของผู้วาด ไม่อนุญาตให้นำไปใช้เชิงพาณิชย์เว้นแต่จะตกลงราคา Commercial<br>
+- <b>❌ห้ามนำรูปไปใช้เทรน AI หรือนำไปทำ NFT ในทุกกรณี<br>
+- <b>การดัดแปลง:</b> สามารถดัดแปลงภาพวาดเอง หรือมอบหมายให้ผู้อื่นดัดแปลงได้ (เช่น เปลี่ยนสี แก้รายละเอียดท่าทาง) <b>แต่ห้ามใช้ AI ในการดัดแปลงหรือต่อเติมภาพ</b><br>
+- <b>เครดิต:</b> สามารถนำไปตั้งโปรไฟล์ ปก หรือโพสต์ลงโซเชียลได้ <br><br>
+
+<b>2. ระยะเวลาและขั้นตอน</b><br>
+- <b>ระยะเวลา:</b> เดดไลน์เริ่มนับหลังจากได้รับบรีฟครบถ้วน, จ่ายมัดจำ และถึงคิวงาน<br>
+- <b>การชำระเงิน:</b> รบกวนจ่ายมัดจำหรือจ่ายเต็มจำนวน ภายใน 48 ชม. หลังจากทางเราแจ้งช่องทางการชำระเงิน<br>
+- <b>การขอเงินคืน:</b> ไม่คืนมัดจำทุกกรณี สามารถขายคิวต่อได้(จะคืนเงินให้เฉพาะกรณีที่เป็นความผิดพลาดจากทางนักวาดเองเท่านั้น)<br>
+- <b>การแก้ไขงาน:</b> แก้ไขรายละเอียดตัวละครได้ฟรี นอกเหนือจากนั้นจะมีค่าใช้จ่ายเพิ่มเติมตามความยากง่ายค่ะ<br><br>
+
+<hr><br>
+
+<b>🔍 เกณฑ์การแยกประเภทการใช้งาน</b><br><br>
+
+<b>🟢 การใช้งานส่วนตัว (Personal Use)</b><br>
+- ใช้ตั้งโปรไฟล์, ปกโซเชียล, หรือโพสต์ลงหน้าไทม์ไลน์สาธารณะ เพื่อโชว์ผลงานได้ปกติ<br>
+- ใช้พิมพ์เป็นของสะสม (สแตนดี้, พวงกุญแจ ฯลฯ) เพื่อใช้เองหรือให้เพื่อน <b>ไม่เกิน 2 ชิ้นต่อลาย</b><br>
+
+<b>🔴 การใช้งานเชิงพาณิชย์ (Commercial Use)</b><br>
+- นำไปใช้ในเพจร้านค้า, เว็บไซต์ธุรกิจ, หรือประกอบสื่อโฆษณา/Ads<br>
+- ใช้ในช่องทางที่มีการเปิดรับโดเนทหรือสร้างรายได้ (YouTube, Twitch, Facebook Gaming)<br>
+- นำไปผลิตสินค้าเพื่อจำหน่าย หรือประกอบผลงานที่ติดเหรียญ/ขาย (นิยาย, E-Book)<br>
+- <b>การปลดสิทธิ์ภายหลัง:</b> หากสั่งแบบส่วนตัวไว้แล้วต้องการนำไปใช้สร้างรายได้ในภายหลัง สามารถติดต่อขอ <b>"อัปเกรดเป็นราคาเชิงพาณิชย์"</b> ได้ทุกเมื่อค่ะ<br><br>
+
+<b>หมายเหตุ:</b> หากไม่มั่นใจว่าการใช้งานของคุณเข้าข่ายประเภทไหน สามารถสอบถามก่อนเริ่มงานได้เลยนะคะ
+<hr><br>
+
+<b>📝 ตัวอย่างแบบฟอร์มก่อนเริ่มงาน</b><br><br>
+
+<b>รูปแบบการสั่งงาน</b><br>
+[ ] บรีฟรายละเอียด (ระบุความต้องการชัดเจน)<br>
+[ ] โอมากาเสะ/บรีฟคร่าว ๆ (ให้อิสระนักวาดออกแบบ)<br>
+[ ] Surprise me (ตามใจนักวาด 100%)<br><br>
+
+<b>ความถี่ขั้นต่ำในการอัปเดตความคืบหน้า (ยกเว้น Surprise me)</b><br>
+[ ] ทุก 7 วัน<br>
+[ ] ทุก 14 วัน<br>
+[ ] แล้วแต่ความเหมาะสม / เมื่อมีความคืบหน้าที่สำคัญ<br><br>
+
+<b>การนำไปใช้งาน (สอบถามเพื่อความแน่ใจก่อนหรือภายหลังได้ค่ะ)</b><br>
+[ ] ใช้ส่วนตัว<br>
+[ ] วาดแยกฉาก (*1.5)<br>
+[ ] เชิงพาณิชย์ / [ ] วาดแยกส่วน / [ ]เพิ่มตัวละคร (*2)<br>
+[ ] ผลิตสินค้า / [ ] นำไปอนิเมท (*3)<br><br>
+
+<b>ช่องทางการรับไฟล์งาน</b><br>
+[ ] Google Drive<br>
+[ ] Email: .......................................<br><br>
+
+<b>การเผยแพร่ผลงาน</b><br>
+[ ] ลงงานได้ตามปกติ<br>
+[ ] ลงได้แค่สปอยล์<br>
+[ ] ห้ามสปอยล์<br>
+[ ] ลงหลังผู้จ้างเผยแพร่<br>
+[ ] ลงได้หลังวันที่: .......................................<br>
+[ ] เก็บเป็นความลับ (+10%)<br>
+[ ] เก็บเป็นความลับ เซ็น NDA (+30%)<br><br>
+
+<b>ไฟล์เพิ่มเติม (ต้องแจ้งล่วงหน้านะคะ)</b><br>
+[ ] พื้นหลังใส<br>
+[ ] วิดีโอสปีดเพนต์ (youtube link) [ ] ความยาว 30 วินาที / [ ] ความยาวเต็ม <br>
+[ ] ไฟล์ PSD หรือ .clip เฉพาะเชิงพาณิชย์ <br>
+`;
+
+const textProcess = `
+    <b>1. บรีฟรายละเอียด</b><br>
+    - กรอกฟอร์มข้อความที่นักวาดส่งให้ และส่งรายละเอียดตัวละคร ท่าทาง สีหน้า และรูปภาพอ้างอิง (Reference) <br><br>
+    
+    <b>2. ประเมินราคาและชำระเงิน</b><br>
+    - ทางเราจะแจ้งราคาสุทธิให้ทราบ<br>
+    - เริ่มงานเมื่อลูกค้าชำระเงินมัดจำ 50% หรือ จ่ายเต็มจำนวน<br><br>
+
+    <b>3. ขั้นตอนการวาด </b><br>
+    - ส่งอัพเดทตามที่ตกลงกันไว้ สามารถแก้รายละเอียดตัวละครให้ถูกต้องได้ แก้จุดอื่นเพิ่มเติมคิดค่าแก้ตามความยากง่าย<br><br>
+
+    <b>4. ส่งมอบงาน</b><br>
+    - หลังจ่ายเต็มจำนวน ส่งไฟล์ผ่าน Google Drive หรืออีเมลตามที่ได้ตกลงกันไว้
+`;
+
+function openInfoModal(type) {
+    let title = "";
+    let content = "";
+    if (type === 'tos') {
+        title = '<i class="fa-solid fa-file-contract"></i> ข้อตกลงการจ้าง (Terms of Service)';
+        content = textTOS;
+    } else if (type === 'process') {
+        title = '<i class="fa-solid fa-clipboard-list"></i> ขั้นตอนการทำงาน (How to Order)';
+        content = textProcess;
+    }
+    
+    document.getElementById('infoModalTitle').innerHTML = title;
+    document.getElementById('infoModalContent').innerHTML = content;
+    document.getElementById('infoModal').style.display = 'flex';
+}
+
+function closeInfoModal() {
+    document.getElementById('infoModal').style.display = 'none';
+}
+function openContactModal() { document.getElementById('contactModal').style.display = 'flex'; }
+function closeContactModal() { document.getElementById('contactModal').style.display = 'none'; }
+let targetCategoryForCover = "";
+
+function editCategoryCover(catName, e) {
+    if(e) e.stopPropagation();
+    targetCategoryForCover = catName;
+    document.getElementById('catCoverTitle').innerText = `แก้ไขปกหมวด: ${catName}`;
+    document.getElementById('catCoverModal').style.display = 'flex';
+}
+
+function processCatCover(input) {
+    if(!input.files[0]) return;
+    const file = input.files[0];
+    
+    // เรียกใช้ตัว Cropper ที่เรามีอยู่แล้ว โดยตั้งสัดส่วน 4:3 (หรือตามใจชอบ)
+    openCropperModalObj(file, 4/3, async (croppedFile) => {
+        showToast("กำลังอัปโหลดปกใหม่...", "success");
+        try {
+            const url = await uploadFileToStorage(croppedFile, 'category_covers');
+            
+            // บันทึกลงฐานข้อมูล Firebase
+            let customCovers = {};
+            const snap = await db.ref('priceCommissionData/settings/customCovers').once('value');
+            if(snap.exists()) customCovers = snap.val();
+            
+            customCovers[targetCategoryForCover] = url;
+            await db.ref('priceCommissionData/settings/customCovers').set(customCovers);
+            
+            // อัปเดต LocalStorage เพื่อความไวในการโหลด
+            localStorage.setItem('categoryCustomCovers', JSON.stringify(customCovers));
+            
+            showToast("เปลี่ยนปกหมวดหมู่สำเร็จ!", "success");
+            document.getElementById('catCoverModal').style.display = 'none';
+            renderAll();
+        } catch(e) {
+            showToast("อัปโหลดไม่สำเร็จ: " + e.message, "error");
+        }
+    });
+}
+let contactData = { profileImg: "", name: "Kitty", bio: "Digital Artist", links: [] };
+
+// ดึงข้อมูลจาก Firebase และแสดงผล
+function openContactModal() {
+    db.ref('priceCommissionData/settings/contactPage').on('value', (snap) => {
+        if(snap.exists()) contactData = snap.val();
+        renderContactUI();
+    });
+    document.getElementById('contactModal').style.display = 'flex';
+}
+
+function renderContactUI() {
+    document.getElementById('contactProfileImg').src = contactData.profileImg || "https://via.placeholder.com/150";
+    document.getElementById('contactNameDisplay').innerText = contactData.name;
+    document.getElementById('contactBioDisplay').innerText = contactData.bio;
+    
+    // แสดง/ซ่อน ปุ่มแอดมิน
+    const displayStyle = isAdmin ? 'flex' : 'none';
+    document.getElementById('editProfileBtn').style.display = displayStyle;
+    document.getElementById('editInfoBtn').style.display = displayStyle;
+    document.getElementById('addLinkBtn').style.display = displayStyle;
+
+    const container = document.getElementById('contactLinksContainer');
+    container.innerHTML = '';
+    
+    (contactData.links || []).forEach((item, index) => {
+        let adminTools = isAdmin ? `
+            <div class="link-admin-tools">
+                <button class="admin-edit-btn" onclick="editLinkItem(${index})" style="width:25px; height:25px; font-size:10px;"><i class="fa-solid fa-pen"></i></button>
+                <button class="admin-edit-btn" onclick="deleteLinkItem(${index})" style="width:25px; height:25px; font-size:10px; background:crimson;"><i class="fa-solid fa-trash"></i></button>
+            </div>
+        ` : "";
+
+        container.innerHTML += `
+            <div class="link-row">
+                <a href="${item.url}" target="_blank" class="linktree-btn">
+                    <i class="${item.icon || 'fa-solid fa-link'}"></i> ${item.name}
+                </a>
+                ${adminTools}
+            </div>
+        `;
+    });
+}
+
+// ฟังก์ชันแก้ไขชื่อและ Bio
+async function editContactInfo() {
+    let newName = prompt("แก้ไขชื่อ:", contactData.name);
+    let newBio = prompt("แก้ไข Bio:", contactData.bio);
+    if(newName) {
+        contactData.name = newName; contactData.bio = newBio;
+        await db.ref('priceCommissionData/settings/contactPage').update({name: newName, bio: newBio});
+        showToast("อัปเดตข้อมูลสำเร็จ");
+    }
+}
+
+// ฟังก์ชันเปลี่ยนรูปโปรไฟล์ (ใช้ Cropper ที่มีอยู่แล้ว)
+// 🌟 วางทับฟังก์ชัน changeContactProfile เดิม
+function changeContactProfile() {
+    let input = document.createElement('input');
+    input.type = 'file'; input.accept = 'image/*';
+    input.onchange = e => {
+        // 👇 เปลี่ยนจาก 1/1 เป็น NaN เพื่อปลดล็อกสัดส่วนกรอบครอปรูปค่ะ 👇
+        openCropperModalObj(e.target.files[0], NaN, async (blob) => {
+            showToast("กำลังอัปโหลดรูปโปรไฟล์...");
+            let url = await uploadFileToStorage(blob, 'contact_assets');
+            contactData.profileImg = url;
+            await db.ref('priceCommissionData/settings/contactPage').update({profileImg: url});
+            showToast("เปลี่ยนรูปโปรไฟล์สำเร็จ");
+        });
+    };
+    input.click();
+}
+
+// ฟังก์ชันเพิ่ม/แก้ไขลิงก์
+// 🌟 ฟังก์ชันระบบช่วยเลือกไอคอนให้อัตโนมัติจากชื่อที่พิมพ์
+function getIconFromName(name) {
+    let n = name.toLowerCase(); // แปลงเป็นตัวเล็กให้ตรวจหาง่าย
+    if (n.includes('facebook') || n.includes('fb')) return "fa-brands fa-facebook";
+    if (n.includes('instagram') || n.includes('instragram')) return "fa-brands fa-instagram";
+    if (n.includes('X') || n.includes('x')) return "fa-brands fa-x-twitter";
+    if (n.includes('discord')) return "fa-brands fa-discord";
+    if (n.includes('deviantart')) return "fa-brands fa-deviantart";
+    if (n.includes('youtube')) return "fa-brands fa-youtube";
+    if (n.includes('tiktok')) return "fa-brands fa-tiktok";
+    if (n.includes('vgen')) return "fa-solid fa-store"; // VGen ใช้รูปร้านค้า
+    if (n.includes('arbum')) return "fa-solid fa-palette"; // Arbum ใช้รูปจานสี
+    return "fa-solid fa-link"; // ค่าเริ่มต้นถ้าชื่อไม่ตรงกับด้านบน
+}
+
+// 🌟 อัปเดตฟังก์ชันเพิ่มลิงก์ให้ใช้ไอคอนอัตโนมัติ
+async function addNewContactLink() {
+    let name = prompt("ชื่อโซเชียล (เช่น X, VGen, Facebook):");
+    let url = prompt("ลิงก์ URL:");
+    if(name && url) {
+        let autoIcon = getIconFromName(name); // สั่งดึงไอคอนอัตโนมัติ
+        if(!contactData.links) contactData.links = [];
+        contactData.links.push({name, url, icon: autoIcon});
+        await db.ref('priceCommissionData/settings/contactPage/links').set(contactData.links);
+        renderContactUI(); // สั่งรีเฟรชป๊อปอัปให้เห็นปุ่มใหม่ทันที
+    }
+}
+
+// 🌟 อัปเดตฟังก์ชันแก้ไข ให้เปลี่ยนไอคอนตามชื่อใหม่ด้วย
+async function editLinkItem(index) {
+    let item = contactData.links[index];
+    let newName = prompt("แก้ไขชื่อโซเชียล:", item.name);
+    let newUrl = prompt("แก้ไขลิงก์:", item.url);
+    if(newName && newUrl) {
+        let autoIcon = getIconFromName(newName); // สั่งอัปเดตไอคอนตามชื่อใหม่
+        contactData.links[index] = { ...item, name: newName, url: newUrl, icon: autoIcon };
+        await db.ref('priceCommissionData/settings/contactPage/links').set(contactData.links);
+        renderContactUI(); // สั่งรีเฟรชป๊อปอัปให้เห็นปุ่มใหม่ทันที
+    }
+}
+
+async function deleteLinkItem(index) {
+    if(confirm("ลบลิงก์นี้ใช่หรือไม่?")) {
+        contactData.links.splice(index, 1);
+        await db.ref('priceCommissionData/settings/contactPage/links').set(contactData.links);
+    }
+}
+</script>
+<script>
+  const cat = document.getElementById('runaway-cat');
+  
+  // ปรับจุดเกิดให้อยู่ตรงกลางแนวนอน (X) และเกือบชิดขอบล่าง (Y)
+  let posX = window.innerWidth / 2; 
+  let posY = window.innerHeight - 60; // ลบ 60 เพื่อให้น้องอยู่เหนือขอบล่างขึ้นมานิดนึง
+
+  let velX = 0;
+  let velY = 0;
+  let angle = 0;
+  let scaleX = 1; // ตัวแปรสำหรับคุมการบีบยืดแนวแกน X
+  let scaleY = 1; // ตัวแปรสำหรับคุมการบีบยืดแนวแกน Y
+  const friction = 0.98;
+
+  function update() {
+    angle += 0.01;
+    posX += velX;
+    posY += velY;
+
+    velX *= friction;
+    velY *= friction;
+
+    // ค่อยๆ คืนรูปทรงกลับมาเป็นขนาดปกติ (1, 1) แบบนุ่มนวล
+    scaleX += (1 - scaleX) * 0.15;
+    scaleY += (1 - scaleY) * 0.15;
+
+   // ปรับค่าจุกกั้นขอบ (Padding) ให้แคบลง
+    const padding = 2; // เดิมเป็น 30 ยิ่งน้อยยิ่งชิดขอบจอครับ
+    const bounce = 0.85; // ปรับแรงดีดเพิ่มขึ้นนิดนึงให้สะใจ
+
+  
+
+    // --- ระบบชนขอบแล้วบีบตัว (Squash) ---
+    if (posX < padding) { 
+        posX = padding; velX *= -bounce; velX += 5; 
+        scaleX = 0.4; scaleY = 2.0; // บีบแบนแนวตั้ง ยืดแนวนอน
+    } 
+    if (posX > window.innerWidth - padding) { 
+        posX = window.innerWidth - padding; velX *= -bounce; velX -= 5; 
+        scaleX = 0.5; scaleY = 1.5;
+    }
+    if (posY < padding) { 
+        posY = padding; velY *= -bounce; velY += 5; 
+        scaleX = 1.5; scaleY = 0.5; // บีบแบนแนวนอน ยืดแนวตั้ง
+    } 
+    if (posY > window.innerHeight - padding) { 
+        posY = window.innerHeight - padding; velY *= -bounce; velY -= 5; 
+        scaleX = 1.5; scaleY = 0.5;
+    }
+
+    // สั่งแสดงผลตำแหน่ง + หมวน + บีบยืด
+    cat.style.left = posX + 'px';
+    cat.style.top = posY + 'px';
+    cat.style.bottom = 'auto';
+    cat.style.transform = `translate(-50%, -50%) rotate(${angle * 30}deg) scale(${scaleX}, ${scaleY})`;
+
+    requestAnimationFrame(update);
+  }
+
+  document.addEventListener('mousemove', (e) => {
+    const diffX = posX - e.clientX;
+    const diffY = posY - e.clientY;
+    const distance = Math.hypot(diffX, diffY);
+    const magnetRadius = 150;
+
+    if (distance < magnetRadius) {
+      const force = (magnetRadius - distance) / 12;
+      const pushAngle = Math.atan2(diffY, diffX);
+      
+      velX += Math.cos(pushAngle) * force;
+      velY += Math.sin(pushAngle) * force;
+      
+      // ตอนโดนผลักแรงๆ ให้ตัวยืดตามแรงส่งนิดนึง
+      scaleX = 1.2;
+      scaleY = 0.8;
+    }
+  });
+
+  cat.addEventListener('click', () => {
+    showToast("อะไร", "success");
+  });
+
+  update();
+</script>
+<div class="modal" id="catCoverModal" onclick="this.style.display='none'">
+  <div class="box" onclick="event.stopPropagation()" style="max-width: 400px;">
+    <button class="box-close" onclick="document.getElementById('catCoverModal').style.display='none'"><i class="fa-solid fa-xmark"></i></button>
+    <h3 id="catCoverTitle">แก้ไขปกหมวดหมู่</h3>
+    <input type="file" id="catCoverInput" accept="image/*" onchange="processCatCover(this)">
+    <p style="font-size:12px; color:var(--accent-color);">แนะนำ: ใช้รูปสัดส่วน 4:3 เพื่อความสวยงามค่ะ</p>
+  </div>
+</div>
+<div class="modal" id="contactModal" onclick="closeContactModal()">
+  <div class="box" onclick="event.stopPropagation()" style="max-width: 400px; text-align: center; padding: 40px 25px;">
+    <button class="box-close" onclick="closeContactModal()"><i class="fa-solid fa-xmark"></i></button>
+    
+    <div style="position: relative; display: inline-block; margin-bottom: 15px;">
+<img id="contactProfileImg" src="https://via.placeholder.com/150" style="width: 180px; height: auto; max-height: 180px; object-fit: contain; background: transparent; border: none; box-shadow: none; padding: 15px;">
+    
+    <button id="editProfileBtn" class="admin-edit-btn" onclick="changeContactProfile()" title="เปลี่ยนรูปโปรไฟล์" style="position: absolute; bottom: 10px; right: 10px; display: none;">
+        <i class="fa-solid fa-camera"></i>
+    </button>
+    </div>
+
+    <h3 id="contactNameDisplay" style="margin: 0 0 5px; color: var(--text-color); font-weight: 800;">Kitty</h3>
+    <p id="contactBioDisplay" style="font-size: 13px; color: var(--accent-color); margin-top: 0; margin-bottom: 25px;">Digital Artist & Live2D Rigger</p>
+    
+    <button class="admin-edit-btn" id="editInfoBtn" onclick="editContactInfo()" style="display:none; margin: -20px auto 20px; font-size: 12px; padding: 5px 15px; border-radius: 20px;">
+        <i class="fa-solid fa-pen"></i> แก้ไขชื่อและคำอธิบาย
+    </button>
+
+    <div id="contactLinksContainer" style="display: flex; flex-direction: column; gap: 12px;"></div>
+
+    <button class="primary-btn" id="addLinkBtn" onclick="addNewContactLink()" style="display:none; margin-top: 20px; background: #b5e670; color: #000;">
+        <i class="fa-solid fa-plus"></i> เพิ่มปุ่มโซเชียลใหม่
+    </button>
+  </div>
+</div>
+</body>
+</html>
